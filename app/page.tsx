@@ -2808,6 +2808,540 @@ export default function HomePage() {
             grid-template-columns: 1fr;
           }
         }
+
+        /* Mission-control dashboard composition */
+        .project-dashboard {
+          display: grid;
+          grid-template-columns:
+            minmax(0, 1.55fr)
+            minmax(340px, 0.85fr);
+          grid-template-areas:
+            "race race"
+            "focus week"
+            "metrics metrics"
+            "evidence evidence"
+            "verdict verdict"
+            "latest latest";
+          gap: 18px;
+        }
+
+        .project-dashboard > .plan-warning {
+          grid-column: 1 / -1;
+        }
+
+        .hero-card {
+          grid-area: race;
+          min-height: 0;
+          padding: 22px 26px;
+          overflow: hidden;
+          background:
+            radial-gradient(
+              circle at 78% -40%,
+              rgba(56, 189, 248, 0.34),
+              transparent 35%
+            ),
+            linear-gradient(
+              118deg,
+              #071a38 0%,
+              #0b2f67 62%,
+              #075985 100%
+            );
+          box-shadow:
+            0 20px 46px rgba(2, 12, 27, 0.2),
+            inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        .hero-card::after {
+          width: 430px;
+          height: 430px;
+          right: -150px;
+          bottom: -350px;
+          border: 54px solid rgba(255, 255, 255, 0.045);
+          background: transparent;
+        }
+
+        .hero-main {
+          grid-template-columns:
+            minmax(0, 1fr)
+            auto;
+          align-items: center;
+          gap: 28px;
+        }
+
+        .hero-card h1 {
+          margin-top: 7px;
+          font-size: clamp(28px, 3vw, 40px);
+        }
+
+        .hero-description {
+          display: none;
+        }
+
+        .hero-kicker {
+          font-size: 10px;
+          letter-spacing: 0.16em;
+        }
+
+        .countdown-card {
+          min-width: 144px;
+          padding: 13px 17px;
+          border-color: rgba(255, 255, 255, 0.14);
+          border-radius: 14px;
+          background: rgba(2, 12, 27, 0.24);
+          backdrop-filter: blur(12px);
+        }
+
+        .countdown-value strong {
+          font-size: 34px;
+        }
+
+        .hero-footer {
+          margin-top: 18px;
+          padding-top: 16px;
+          align-items: center;
+        }
+
+        .hero-status {
+          max-width: 430px;
+        }
+
+        .hero-status p {
+          display: none;
+        }
+
+        .target-summary {
+          flex: 1;
+          justify-content: flex-end;
+          gap: clamp(24px, 4vw, 54px);
+        }
+
+        .target-summary div {
+          position: relative;
+        }
+
+        .target-summary div + div::before {
+          content: "";
+          position: absolute;
+          top: 2px;
+          bottom: 2px;
+          left: calc(clamp(24px, 4vw, 54px) / -2);
+          width: 1px;
+          background: rgba(255, 255, 255, 0.13);
+        }
+
+        .headline-grid {
+          grid-area: focus;
+          grid-template-columns: 1fr;
+          gap: 18px;
+          min-width: 0;
+        }
+
+        .today-card {
+          position: relative;
+          min-height: 470px;
+          padding: 28px;
+          overflow: hidden;
+          color: #ffffff;
+          border: 1px solid rgba(96, 165, 250, 0.18);
+          background:
+            linear-gradient(
+              180deg,
+              rgba(7, 23, 52, 0.22),
+              rgba(7, 23, 52, 0.94)
+            ),
+            radial-gradient(
+              circle at 90% 0%,
+              rgba(37, 99, 235, 0.58),
+              transparent 42%
+            ),
+            linear-gradient(
+              145deg,
+              #12366f,
+              #071a38 68%
+            );
+          box-shadow: 0 22px 50px rgba(2, 12, 27, 0.2);
+        }
+
+        .today-card::before {
+          content: "";
+          position: absolute;
+          inset: auto -8% -38% 32%;
+          height: 68%;
+          border-radius: 50% 50% 0 0;
+          opacity: 0.42;
+          background:
+            repeating-linear-gradient(
+              105deg,
+              transparent 0 26px,
+              rgba(125, 211, 252, 0.16) 27px 29px
+            );
+          transform: rotate(-8deg);
+          pointer-events: none;
+        }
+
+        .today-card > * {
+          position: relative;
+          z-index: 1;
+        }
+
+        .today-card .section-label,
+        .today-card .section-header h2 {
+          color: #ffffff;
+        }
+
+        .today-card .section-label {
+          opacity: 0.65;
+        }
+
+        .today-session h3 {
+          max-width: 680px;
+          margin-top: 28px;
+          color: #ffffff;
+          font-size: clamp(30px, 4vw, 50px);
+          line-height: 0.98;
+          letter-spacing: -0.055em;
+        }
+
+        .session-distance {
+          color: #7dd3fc;
+          font-size: 18px;
+        }
+
+        .coach-instructions {
+          max-width: 660px;
+          padding: 17px 19px;
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          border-radius: 14px;
+          color: rgba(255, 255, 255, 0.86);
+          background: rgba(2, 12, 27, 0.28);
+          backdrop-filter: blur(10px);
+        }
+
+        .session-target {
+          border-color: rgba(125, 211, 252, 0.22);
+          background: rgba(14, 116, 144, 0.24);
+        }
+
+        .session-target span {
+          color: rgba(255, 255, 255, 0.62);
+        }
+
+        .session-target strong {
+          color: #ffffff;
+        }
+
+        .execution-panel {
+          border-color: rgba(255, 255, 255, 0.1);
+          background: rgba(2, 12, 27, 0.42);
+        }
+
+        .execution-panel span,
+        .execution-detail {
+          color: rgba(255, 255, 255, 0.65);
+        }
+
+        .execution-panel strong,
+        .execution-verdict,
+        .execution-component strong {
+          color: #ffffff;
+        }
+
+        .execution-component {
+          border-top-color: rgba(255, 255, 255, 0.09);
+        }
+
+        .score-card {
+          min-height: 0;
+          padding: 22px 24px;
+          display: grid;
+          grid-template-columns: auto 112px;
+          gap: 12px 22px;
+          align-items: center;
+          border: 1px solid #dbeafe;
+          background:
+            radial-gradient(
+              circle at 100% 0,
+              rgba(37, 99, 235, 0.11),
+              transparent 42%
+            ),
+            #ffffff;
+        }
+
+        .score-card .section-header {
+          align-self: end;
+        }
+
+        .score-ring {
+          grid-column: 2;
+          grid-row: 1 / span 2;
+          width: 104px;
+          height: 104px;
+          margin: 0;
+        }
+
+        .score-ring::before {
+          inset: 9px;
+        }
+
+        .score-ring strong {
+          font-size: 31px;
+        }
+
+        .score-summary {
+          margin: 0;
+          text-align: left;
+        }
+
+        .confidence-highlights {
+          grid-column: 1 / -1;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          margin-top: 6px;
+          padding-top: 16px;
+        }
+
+        .week-card {
+          grid-area: week;
+          min-width: 0;
+          padding: 24px;
+          border: 1px solid rgba(96, 165, 250, 0.15);
+          color: #ffffff;
+          background:
+            linear-gradient(
+              155deg,
+              #0b2348,
+              #07162f
+            );
+          box-shadow: 0 22px 50px rgba(2, 12, 27, 0.17);
+        }
+
+        .week-card .section-header h2,
+        .week-card .week-score {
+          color: #ffffff;
+        }
+
+        .week-card .section-label {
+          color: #7dd3fc;
+        }
+
+        .week-grid {
+          grid-template-columns: 1fr;
+          gap: 7px;
+          margin-top: 18px;
+        }
+
+        .week-day {
+          min-height: 0;
+          padding: 10px 11px;
+          display: grid;
+          grid-template-columns: 42px minmax(0, 1fr);
+          column-gap: 10px;
+          align-items: center;
+          border-color: rgba(148, 163, 184, 0.12);
+          background: rgba(255, 255, 255, 0.035);
+        }
+
+        .week-day-today {
+          border-color: rgba(96, 165, 250, 0.66);
+          background:
+            linear-gradient(
+              90deg,
+              rgba(37, 99, 235, 0.3),
+              rgba(37, 99, 235, 0.09)
+            );
+          box-shadow: inset 3px 0 0 #60a5fa;
+        }
+
+        .week-day-heading {
+          grid-row: 1 / span 4;
+          padding-right: 9px;
+          border-right: 1px solid rgba(148, 163, 184, 0.12);
+        }
+
+        .week-day-heading span {
+          color: rgba(255, 255, 255, 0.55);
+        }
+
+        .week-day-heading strong,
+        .planned-title,
+        .completed-run strong {
+          color: #ffffff;
+        }
+
+        .day-status,
+        .week-day small {
+          color: rgba(255, 255, 255, 0.62);
+        }
+
+        .day-status,
+        .planned-title,
+        .week-day > small,
+        .week-review-buttons,
+        .completed-run {
+          grid-column: 2;
+        }
+
+        .day-status {
+          margin-top: 0;
+        }
+
+        .planned-title {
+          margin-top: 3px;
+          font-size: 13px;
+        }
+
+        .week-day > small {
+          margin-top: 2px;
+        }
+
+        .week-review-buttons {
+          margin-top: 7px;
+        }
+
+        .week-review-buttons button {
+          color: rgba(255, 255, 255, 0.68);
+          border-color: rgba(148, 163, 184, 0.18);
+          background: rgba(255, 255, 255, 0.045);
+        }
+
+        .completed-run {
+          margin-top: 6px;
+          padding-top: 6px;
+          border-top-color: rgba(148, 163, 184, 0.1);
+        }
+
+        .metrics-grid {
+          grid-area: metrics;
+          gap: 12px;
+        }
+
+        .metric-card {
+          position: relative;
+          overflow: hidden;
+          border: 1px solid #dbeafe;
+          box-shadow: 0 10px 24px rgba(15, 23, 42, 0.055);
+        }
+
+        .metric-card::after {
+          content: "";
+          position: absolute;
+          inset: auto 18px 0;
+          height: 3px;
+          border-radius: 3px 3px 0 0;
+          background: linear-gradient(90deg, #2563eb, #38bdf8);
+        }
+
+        .evidence-card {
+          grid-area: evidence;
+        }
+
+        .project-dashboard > :global(.weekly-verdict-card) {
+          grid-area: verdict;
+        }
+
+        .latest-card {
+          grid-area: latest;
+        }
+
+        @media (max-width: 1120px) {
+          .project-dashboard {
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-areas:
+              "race"
+              "focus"
+              "week"
+              "metrics"
+              "evidence"
+              "verdict"
+              "latest";
+          }
+
+          .week-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+
+        @media (max-width: 760px) {
+          .hero-main,
+          .hero-footer {
+            display: grid;
+            grid-template-columns: 1fr auto;
+          }
+
+          .target-summary {
+            grid-column: 1 / -1;
+            justify-content: space-between;
+            text-align: left;
+          }
+
+          .score-card {
+            grid-template-columns: minmax(0, 1fr) 96px;
+          }
+
+          .score-ring {
+            width: 92px;
+            height: 92px;
+          }
+
+          .week-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+
+        @media (max-width: 560px) {
+          .project-dashboard {
+            gap: 13px;
+          }
+
+          .hero-card,
+          .today-card,
+          .score-card,
+          .week-card {
+            padding: 19px;
+          }
+
+          .hero-main {
+            grid-template-columns: 1fr;
+          }
+
+          .countdown-card {
+            width: 100%;
+            max-width: none;
+          }
+
+          .hero-footer {
+            grid-template-columns: 1fr;
+          }
+
+          .target-summary {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 15px;
+          }
+
+          .target-summary div + div::before {
+            display: none;
+          }
+
+          .today-card {
+            min-height: 0;
+          }
+
+          .today-session h3 {
+            font-size: 34px;
+          }
+
+          .score-card {
+            display: block;
+          }
+
+          .score-ring {
+            margin: 20px auto;
+          }
+
+          .confidence-highlights {
+            grid-template-columns: 1fr;
+          }
+        }
       `}</style>
     </div>
   );
