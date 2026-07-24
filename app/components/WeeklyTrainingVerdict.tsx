@@ -41,7 +41,13 @@ export default function WeeklyTrainingVerdict({
       ? "No measurable weekly target"
       : `${formatDistance(assessment.completedDistanceKm)} of approximately ${formatDistance(
           assessment.plannedDistanceKm
-        )} planned`;
+        )} planned for the full week`;
+  const dueDistance =
+    assessment.duePlannedDistanceKm === null
+      ? "No measurable distance is due yet"
+      : `Approximately ${formatDistance(
+          assessment.duePlannedDistanceKm
+        )} was due by today; upcoming sessions are excluded from the verdict`;
 
   return (
     <section className="surface-card weekly-verdict-card">
@@ -113,7 +119,7 @@ export default function WeeklyTrainingVerdict({
         <article className="progress-panel">
           <div className="panel-heading">
             <div>
-              <span>Weekly distance</span>
+              <span>Full-week distance progress</span>
               <strong>{formatDistance(assessment.completedDistanceKm)}</strong>
             </div>
             <b>
@@ -127,6 +133,7 @@ export default function WeeklyTrainingVerdict({
             <i style={{ width: `${distanceProgress}%` }} />
           </div>
           <small className="distance-context">{plannedDistance}</small>
+          <small className="distance-context">{dueDistance}</small>
         </article>
       </div>
 
