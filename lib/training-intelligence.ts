@@ -54,6 +54,7 @@ export type WeeklyTrainingAssessment = {
   restDayCount: number;
 
   plannedDistanceKm: number | null;
+  duePlannedDistanceKm: number | null;
   completedDistanceKm: number;
   distanceDifferenceKm: number | null;
   distanceCompletionPercentage: number | null;
@@ -845,10 +846,25 @@ export function buildWeeklyTrainingAssessment({
         ) / 2
       : null;
 
+  const duePlannedDistanceSummary =
+    getPlannedDistanceSummary(
+      dueMatches.map(
+        (match) => match.plannedSession
+      )
+    );
+
+  const duePlannedDistanceKm =
+    duePlannedDistanceSummary.hasDistanceTargets
+      ? (
+          duePlannedDistanceSummary.minimumKm +
+          duePlannedDistanceSummary.maximumKm
+        ) / 2
+      : null;
+
   const distanceDifferenceKm =
-    plannedDistanceKm !== null
+    duePlannedDistanceKm !== null
       ? completedDistanceKm -
-        plannedDistanceKm
+        duePlannedDistanceKm
       : null;
 
   const distanceCompletionPercentage =
@@ -872,7 +888,7 @@ export function buildWeeklyTrainingAssessment({
 
   const distanceStatus =
     getDistanceStatus(
-      plannedDistanceKm,
+      duePlannedDistanceKm,
       completedDistanceKm,
       counts.reviewed
     );
@@ -887,13 +903,13 @@ export function buildWeeklyTrainingAssessment({
           distanceStatus
         ),
       context:
-        plannedDistanceKm === null
-          ? "The coach plan does not contain enough numerical distance targets."
+        duePlannedDistanceKm === null
+          ? "No measurable distance is due yet."
           : `${round(
               completedDistanceKm
             )} km completed against approximately ${round(
-              plannedDistanceKm
-            )} km planned.`,
+              duePlannedDistanceKm
+            )} km due so far. Upcoming sessions are excluded.`,
     };
 
   const categoryAssessments:
@@ -942,14 +958,14 @@ export function buildWeeklyTrainingAssessment({
     counts,
     categoryAssessments,
     completedDistanceKm,
-    plannedDistanceKm
+    duePlannedDistanceKm
   );
 
   const concerns = buildConcerns(
     counts,
     categoryAssessments,
     completedDistanceKm,
-    plannedDistanceKm
+    duePlannedDistanceKm
   );
 
   const verdict =
@@ -993,6 +1009,13 @@ export function buildWeeklyTrainingAssessment({
         ? null
         : round(
             plannedDistanceKm
+          ),
+
+    duePlannedDistanceKm:
+      duePlannedDistanceKm === null
+        ? null
+        : round(
+            duePlannedDistanceKm
           ),
 
     completedDistanceKm:
