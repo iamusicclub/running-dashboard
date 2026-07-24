@@ -3210,6 +3210,27 @@ export default function HomePage() {
           background: rgba(255, 255, 255, 0.045);
         }
 
+        .week-review-buttons button[data-status="completed"].is-selected {
+          color: #ffffff;
+          border-color: #22c55e;
+          background: #16a34a;
+          box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.2);
+        }
+
+        .week-review-buttons button[data-status="partial"].is-selected {
+          color: #ffffff;
+          border-color: #f59e0b;
+          background: #d97706;
+          box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.2);
+        }
+
+        .week-review-buttons button[data-status="missed"].is-selected {
+          color: #ffffff;
+          border-color: #ef4444;
+          background: #dc2626;
+          box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2);
+        }
+
         .completed-run {
           margin-top: 6px;
           padding-top: 6px;
