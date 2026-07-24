@@ -155,7 +155,19 @@ export default function WeeklyTrainingVerdict({
       </div>
 
       <style jsx>{`
-        .weekly-verdict-card { padding: 24px; }
+        .weekly-verdict-card {
+          padding: 24px;
+          color: #ffffff;
+          border-color: rgba(96, 165, 250, 0.18);
+          background:
+            radial-gradient(
+              circle at 100% 0,
+              rgba(37, 99, 235, 0.2),
+              transparent 38%
+            ),
+            linear-gradient(145deg, #0b2f67, #071a38 72%);
+          box-shadow: 0 18px 42px rgba(2, 12, 27, 0.16);
+        }
         .weekly-verdict-header {
           display: flex;
           align-items: flex-start;
@@ -164,7 +176,7 @@ export default function WeeklyTrainingVerdict({
         }
         .weekly-verdict-header h2 {
           margin: 5px 0 0;
-          color: var(--colour-slate-950);
+          color: #ffffff;
           font-size: 24px;
           font-weight: 760;
           letter-spacing: -0.035em;
@@ -174,7 +186,7 @@ export default function WeeklyTrainingVerdict({
           display: flex;
           align-items: center;
           gap: 9px;
-          color: var(--colour-slate-500);
+          color: rgba(255, 255, 255, 0.58);
           font-size: 11px;
           font-weight: 650;
         }
@@ -182,7 +194,7 @@ export default function WeeklyTrainingVerdict({
           width: 4px;
           height: 4px;
           border-radius: 999px;
-          background: var(--colour-slate-300);
+          background: rgba(255, 255, 255, 0.28);
         }
         .headline-verdict {
           min-width: 132px;
@@ -201,10 +213,10 @@ export default function WeeklyTrainingVerdict({
         .weekly-summary {
           margin: 20px 0 0;
           padding: 15px 17px;
-          border: 1px solid var(--colour-border);
+          border: 1px solid rgba(125, 211, 252, 0.12);
           border-radius: 13px;
-          color: var(--colour-slate-700);
-          background: var(--colour-slate-50);
+          color: rgba(255, 255, 255, 0.78);
+          background: rgba(255, 255, 255, 0.055);
           font-size: 13px;
           line-height: 1.6;
         }
@@ -217,9 +229,9 @@ export default function WeeklyTrainingVerdict({
         }
         .progress-panel {
           padding: 18px;
-          border: 1px solid var(--colour-border);
+          border: 1px solid rgba(125, 211, 252, 0.12);
           border-radius: 14px;
-          background: #fff;
+          background: rgba(255, 255, 255, 0.055);
         }
         .panel-heading {
           display: flex;
@@ -229,7 +241,7 @@ export default function WeeklyTrainingVerdict({
         }
         .panel-heading span,
         .focus-card > span {
-          color: var(--colour-slate-500);
+          color: rgba(255, 255, 255, 0.58);
           font-size: 9px;
           font-weight: 760;
           letter-spacing: 0.07em;
@@ -238,13 +250,13 @@ export default function WeeklyTrainingVerdict({
         .panel-heading strong {
           margin-top: 6px;
           display: block;
-          color: var(--colour-slate-950);
+          color: #ffffff;
           font-size: 19px;
           font-weight: 780;
           letter-spacing: -0.03em;
         }
         .panel-heading small {
-          color: var(--colour-slate-500);
+          color: rgba(255, 255, 255, 0.58);
           font-size: 10px;
           font-weight: 700;
         }
@@ -259,7 +271,7 @@ export default function WeeklyTrainingVerdict({
           display: flex;
           overflow: hidden;
           border-radius: 999px;
-          background: var(--colour-slate-100);
+          background: rgba(255, 255, 255, 0.12);
         }
         .session-progress i,
         .distance-progress i { display: block; height: 100%; }
@@ -277,7 +289,7 @@ export default function WeeklyTrainingVerdict({
           display: flex;
           align-items: center;
           gap: 6px;
-          color: var(--colour-slate-500);
+          color: rgba(255, 255, 255, 0.58);
           font-size: 10px;
           font-weight: 650;
         }
@@ -292,30 +304,36 @@ export default function WeeklyTrainingVerdict({
         .distance-context {
           margin-top: 12px;
           display: block;
-          color: var(--colour-slate-500);
+          color: rgba(255, 255, 255, 0.58);
           font-size: 10px;
           line-height: 1.5;
         }
         .focus-card {
           padding: 16px 18px;
-          border: 1px solid var(--colour-border);
+          border: 1px solid rgba(125, 211, 252, 0.12);
           border-radius: 13px;
         }
         .focus-card strong {
           margin-top: 7px;
           display: block;
-          color: var(--colour-slate-950);
+          color: #ffffff;
           font-size: 13px;
           font-weight: 750;
         }
         .focus-card p {
           margin: 6px 0 0;
-          color: var(--colour-slate-500);
+          color: rgba(255, 255, 255, 0.62);
           font-size: 11px;
           line-height: 1.5;
         }
-        .focus-positive { border-color: #bbf7d0; background: #f0fdf4; }
-        .focus-warning { border-color: #fde68a; background: #fffbeb; }
+        .focus-positive {
+          border-color: rgba(34, 197, 94, 0.38);
+          background: rgba(22, 163, 74, 0.13);
+        }
+        .focus-warning {
+          border-color: rgba(245, 158, 11, 0.38);
+          background: rgba(217, 119, 6, 0.13);
+        }
         @media (max-width: 900px) {
           .weekly-visual-grid,
           .weekly-focus-grid { grid-template-columns: 1fr; }
