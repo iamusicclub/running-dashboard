@@ -1214,7 +1214,9 @@ export default function HomePage() {
                   {todayMatch.components
                     .filter(
                       (component) =>
-                        component.available
+                        component.available &&
+                        component.key !==
+                          "session-type"
                     )
                     .map(
                       (component) => (
