@@ -3270,6 +3270,78 @@ export default function HomePage() {
           grid-area: latest;
         }
 
+        /* Unified blue dashboard surfaces */
+        .score-card,
+        .metric-card,
+        .evidence-card,
+        .latest-card {
+          color: #ffffff;
+          border-color: rgba(96, 165, 250, 0.18);
+          background:
+            radial-gradient(
+              circle at 100% 0,
+              rgba(37, 99, 235, 0.2),
+              transparent 38%
+            ),
+            linear-gradient(145deg, #0b2f67, #071a38 72%);
+          box-shadow: 0 18px 42px rgba(2, 12, 27, 0.16);
+        }
+
+        .score-card .section-header h2,
+        .evidence-card .section-header h2,
+        .latest-card .section-header h2,
+        .metric-card strong,
+        .confidence-pillar-heading strong,
+        .confidence-pillar h3 {
+          color: #ffffff;
+        }
+
+        .score-card .section-label,
+        .evidence-card .section-label,
+        .latest-card .section-label,
+        .metric-card span,
+        .metric-card p,
+        .score-summary,
+        .confidence-pillar-heading span,
+        .confidence-pillar-heading small,
+        .confidence-pillar p {
+          color: rgba(255, 255, 255, 0.66);
+        }
+
+        .score-ring > div {
+          background: #0a234b;
+        }
+
+        .score-ring strong {
+          color: #ffffff;
+        }
+
+        .score-ring span {
+          color: rgba(255, 255, 255, 0.58);
+        }
+
+        .confidence-highlights > div,
+        .confidence-pillar {
+          border: 1px solid rgba(125, 211, 252, 0.12);
+          background: rgba(255, 255, 255, 0.055);
+        }
+
+        .confidence-highlights span {
+          color: #7dd3fc;
+        }
+
+        .confidence-highlights strong {
+          color: #ffffff;
+        }
+
+        .evidence-total {
+          color: #60a5fa;
+        }
+
+        .confidence-progress {
+          background: rgba(255, 255, 255, 0.12);
+        }
+
         @media (max-width: 1120px) {
           .project-dashboard {
             grid-template-columns: minmax(0, 1fr);
