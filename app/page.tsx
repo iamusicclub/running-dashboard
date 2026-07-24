@@ -527,32 +527,6 @@ function getPillarToneClass(
   return "confidence-pillar-risk";
 }
 
-function MetricCard({
-  label,
-  value,
-  context,
-}: {
-  label: string;
-  value: string;
-  context: string;
-}) {
-  return (
-    <article className="surface-card metric-card">
-      <p className="metric-label">
-        {label}
-      </p>
-
-      <p className="metric-value">
-        {value}
-      </p>
-
-      <p className="metric-context">
-        {context}
-      </p>
-    </article>
-  );
-}
-
 export default function HomePage() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [sessionReviews, setSessionReviews] = useState<
@@ -1110,6 +1084,37 @@ export default function HomePage() {
             </div>
           </div>
         </div>
+
+        <div className="hero-kpi-strip">
+          <div>
+            <span>Weekly mileage</span>
+            <strong>
+              {weeklyMileage.toFixed(1)} km
+            </strong>
+          </div>
+
+          <div>
+            <span>Longest recent run</span>
+            <strong>
+              {longestRecentRun.toFixed(1)} km
+            </strong>
+          </div>
+
+          <div>
+            <span>Weekly execution</span>
+            <strong>
+              {weekExecution.completionPercentage}%
+            </strong>
+          </div>
+
+          <div>
+            <span>Plan completion</span>
+            <strong>
+              {weekExecution.completedCount} /{" "}
+              {weekExecution.dueCount}
+            </strong>
+          </div>
+        </div>
       </section>
 
       <section className="headline-grid">
@@ -1433,38 +1438,6 @@ export default function HomePage() {
             )
           )}
         </div>
-      </section>
-
-      <section className="metrics-grid">
-        <MetricCard
-          label="Weekly mileage"
-          value={`${weeklyMileage.toFixed(
-            1
-          )} km`}
-          context="Average over the last 28 days"
-        />
-
-        <MetricCard
-          label="Longest recent run"
-          value={`${longestRecentRun.toFixed(
-            1
-          )} km`}
-          context="Longest run in the last 6 weeks"
-        />
-
-        <MetricCard
-          label="Weekly execution"
-          value={
-            `${weekExecution.completionPercentage}%`
-          }
-          context={`${weekExecution.completedCount} completed | ${weekExecution.partialCount} partial | ${weekExecution.missedCount} missed`}
-        />
-
-        <MetricCard
-          label="Plan completion"
-          value={`${weekExecution.completionPercentage}%`}
-          context={`${weekExecution.completedCount} of ${weekExecution.dueCount} due sessions completed`}
-        />
       </section>
 
       <section className="surface-card week-card">
@@ -2821,7 +2794,6 @@ export default function HomePage() {
             "race race"
             "today week"
             "confidence week"
-            "metrics metrics"
             "evidence evidence"
             "verdict verdict"
             "latest latest";
@@ -3320,6 +3292,52 @@ export default function HomePage() {
           color: rgba(255, 255, 255, 0.58);
         }
 
+        .hero-kpi-strip {
+          position: relative;
+          z-index: 1;
+          margin-top: 19px;
+          padding-top: 17px;
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          border-top: 1px solid rgba(255, 255, 255, 0.12);
+        }
+
+        .hero-kpi-strip > div {
+          min-width: 0;
+          padding: 0 20px;
+          border-left: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .hero-kpi-strip > div:first-child {
+          padding-left: 0;
+          border-left: 0;
+        }
+
+        .hero-kpi-strip > div:last-child {
+          padding-right: 0;
+        }
+
+        .hero-kpi-strip span {
+          display: block;
+          overflow: hidden;
+          color: rgba(255, 255, 255, 0.56);
+          font-size: 8px;
+          font-weight: 760;
+          letter-spacing: 0.08em;
+          text-overflow: ellipsis;
+          text-transform: uppercase;
+          white-space: nowrap;
+        }
+
+        .hero-kpi-strip strong {
+          margin-top: 5px;
+          display: block;
+          color: #ffffff;
+          font-size: 19px;
+          letter-spacing: -0.035em;
+          line-height: 1;
+        }
+
         .confidence-highlights > div,
         .confidence-pillar {
           border: 1px solid rgba(125, 211, 252, 0.12);
@@ -3350,7 +3368,6 @@ export default function HomePage() {
               "today"
               "confidence"
               "week"
-              "metrics"
               "evidence"
               "verdict"
               "latest";
@@ -3378,6 +3395,20 @@ export default function HomePage() {
             text-align: left;
           }
 
+          .hero-kpi-strip {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            row-gap: 16px;
+          }
+
+          .hero-kpi-strip > div {
+            padding: 0 15px;
+          }
+
+          .hero-kpi-strip > div:nth-child(3) {
+            padding-left: 0;
+            border-left: 0;
+          }
+
           .score-card {
             grid-template-columns: minmax(0, 1fr) 96px;
           }
@@ -3402,6 +3433,10 @@ export default function HomePage() {
           .score-card,
           .week-card {
             padding: 19px;
+          }
+
+          .hero-kpi-strip {
+            margin-top: 16px;
           }
 
           .hero-main {
