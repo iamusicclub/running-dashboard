@@ -2813,11 +2813,12 @@ export default function HomePage() {
         .project-dashboard {
           display: grid;
           grid-template-columns:
-            minmax(0, 1.55fr)
-            minmax(340px, 0.85fr);
+            minmax(0, 1.15fr)
+            minmax(420px, 0.85fr);
           grid-template-areas:
             "race race"
-            "focus week"
+            "today week"
+            "confidence week"
             "metrics metrics"
             "evidence evidence"
             "verdict verdict"
@@ -2930,15 +2931,14 @@ export default function HomePage() {
         }
 
         .headline-grid {
-          grid-area: focus;
-          grid-template-columns: 1fr;
-          gap: 18px;
-          min-width: 0;
+          display: contents;
         }
 
         .today-card {
+          grid-area: today;
           position: relative;
-          min-height: 470px;
+          min-width: 0;
+          min-height: 410px;
           padding: 28px;
           overflow: hidden;
           color: #ffffff;
@@ -3051,6 +3051,7 @@ export default function HomePage() {
         }
 
         .score-card {
+          grid-area: confidence;
           min-height: 0;
           padding: 22px 24px;
           display: grid;
@@ -3102,7 +3103,7 @@ export default function HomePage() {
         .week-card {
           grid-area: week;
           min-width: 0;
-          padding: 24px;
+          padding: 26px;
           border: 1px solid rgba(96, 165, 250, 0.15);
           color: #ffffff;
           background:
@@ -3125,16 +3126,16 @@ export default function HomePage() {
 
         .week-grid {
           grid-template-columns: 1fr;
-          gap: 7px;
+          gap: 9px;
           margin-top: 18px;
         }
 
         .week-day {
           min-height: 0;
-          padding: 10px 11px;
+          padding: 12px 14px;
           display: grid;
-          grid-template-columns: 42px minmax(0, 1fr);
-          column-gap: 10px;
+          grid-template-columns: 48px minmax(0, 1fr);
+          column-gap: 13px;
           align-items: center;
           border-color: rgba(148, 163, 184, 0.12);
           background: rgba(255, 255, 255, 0.035);
@@ -3186,7 +3187,8 @@ export default function HomePage() {
 
         .planned-title {
           margin-top: 3px;
-          font-size: 13px;
+          font-size: 14px;
+          line-height: 1.28;
         }
 
         .week-day > small {
@@ -3195,9 +3197,12 @@ export default function HomePage() {
 
         .week-review-buttons {
           margin-top: 7px;
+          max-width: 100%;
         }
 
         .week-review-buttons button {
+          min-width: 0;
+          padding-inline: 9px;
           color: rgba(255, 255, 255, 0.68);
           border-color: rgba(148, 163, 184, 0.18);
           background: rgba(255, 255, 255, 0.045);
@@ -3247,7 +3252,8 @@ export default function HomePage() {
             grid-template-columns: minmax(0, 1fr);
             grid-template-areas:
               "race"
-              "focus"
+              "today"
+              "confidence"
               "week"
               "metrics"
               "evidence"
@@ -3257,6 +3263,10 @@ export default function HomePage() {
 
           .week-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+
+          .headline-grid {
+            display: contents;
           }
         }
 
