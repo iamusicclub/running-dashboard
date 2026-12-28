@@ -651,9 +651,17 @@ export default function HomePage() {
   }));
   return (
     <>
+      <header className="journal-header">
+        <div className="journal-header-inner">
+          <p className="journal-wordmark">
+            <span className="journal-logo" aria-hidden="true" />
+            Scott Coulter’s Run Journal
+          </p>
+        </div>
+      </header>
       <main>
         <header className="masthead">
-          <h1>Scott Coulters Run Journal</h1>
+          <h1>Training overview</h1>
           <p className="mast-date">
             {week
               ? `${shortDate(week.weekStartingDate)} – ${fullDate(week.weekEndingDate)}`
