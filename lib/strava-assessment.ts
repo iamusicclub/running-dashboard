@@ -1,5 +1,9 @@
 import type { Assessment } from "./journal";
-import type { StravaRun, StravaSplit } from "./strava-activity";
+import type {
+  StravaAssessmentStatus,
+  StravaRun,
+  StravaSplit,
+} from "./strava-activity";
 import { buildWorkoutEvidence, type StravaTelemetry } from "./strava-telemetry";
 import type { AssessmentPlan } from "./workout-plan";
 
@@ -78,15 +82,19 @@ function parseAssessment(result: ModelResponse): Assessment | null {
   return { title, evidence, meaning, next };
 }
 
-export function assessmentKeyForAthlete(athleteId: number | undefined) {
+export function assessmentAccess(athleteId: number | undefined): {
+  status: StravaAssessmentStatus;
+  key: string | null;
+} {
   const permitted = process.env.STRAVA_AI_ATHLETE_ID?.trim();
-  if (
-    !permitted ||
-    !Number.isSafeInteger(athleteId) ||
-    String(athleteId) !== permitted
-  )
-    return null;
-  return process.env.OPENAI_API_KEY?.trim() || null;
+  const key = process.env.OPENAI_API_KEY?.trim();
+  if (!Number.isSafeInteger(athleteId))
+    return { status: "owner-unavailable", key: null };
+  if (!permitted || !/^\d+$/.test(permitted) || !key)
+    return { status: "needs-setup", key: null };
+  if (String(athleteId) !== permitted)
+    return { status: "account-mismatch", key: null };
+  return { status: "ready", key };
 }
 
 export class AssessmentBusyError extends Error {}

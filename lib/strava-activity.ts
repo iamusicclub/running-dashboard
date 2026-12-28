@@ -6,6 +6,7 @@ export type StravaRun = {
   movingSeconds: number;
   averageHeartRate: number | null;
   ascentMetres: number | null;
+  workoutType: number | null;
 };
 
 export type StravaSplit = {
@@ -15,3 +16,6 @@ export type StravaSplit = {
   averageHeartRate: number | null;
   elevationChange: number | null;
 };
+
+export type StravaAssessmentStatus =
+  "ready" | "needs-setup" | "account-mismatch" | "owner-unavailable";
