@@ -3,7 +3,7 @@ import type { StravaRun, StravaSplit } from "../../../../lib/strava-activity";
 import {
   assessStravaRun,
   AssessmentBusyError,
-  assessmentKeyForAthlete,
+  assessmentAccess,
 } from "../../../../lib/strava-assessment";
 import { streamKeys } from "../../../../lib/strava-telemetry";
 import { checkedPlan, type AssessmentPlan } from "../../../../lib/workout-plan";
@@ -27,6 +27,7 @@ type Activity = {
   moving_time: number;
   sport_type: string;
   average_heartrate?: number;
+  workout_type?: number | null;
   total_elevation_gain?: number;
 };
 type Split = {
@@ -52,6 +53,7 @@ const asRun = (activity: Activity): StravaRun => ({
   movingSeconds: activity.moving_time,
   averageHeartRate: activity.average_heartrate ?? null,
   ascentMetres: activity.total_elevation_gain ?? null,
+  workoutType: activity.workout_type ?? null,
 });
 
 async function getStrava<T>(path: string, accessToken: string): Promise<T> {
@@ -74,6 +76,24 @@ async function getOptionalStrava<T>(
   } catch {
     return fallback;
   }
+}
+
+async function listStravaRuns(accessToken: string) {
+  const after = Math.floor(Date.now() / 1000) - 26 * 7 * 24 * 60 * 60;
+  const runs = new Map<number, StravaRun>();
+  // Continue through short pages, as Strava may filter them before returning them.
+  for (let page = 1; page <= 8; page++) {
+    const activities = await getStrava<Activity[]>(
+      `athlete/activities?after=${after}&per_page=200&page=${page}`,
+      accessToken,
+    );
+    if (activities.length === 0)
+      return { runs: [...runs.values()], historyTruncated: false };
+    for (const activity of activities) {
+      if (isRun(activity)) runs.set(activity.id, asRun(activity));
+    }
+  }
+  return { runs: [...runs.values()], historyTruncated: true };
 }
 
 export async function GET(request: NextRequest) {
@@ -133,12 +153,16 @@ export async function POST(request: NextRequest) {
           elevationChange: split.elevation_difference ?? null,
         }),
       );
-      const key = assessmentKeyForAthlete(detail.athlete?.id);
+      const { key, status } = assessmentAccess(detail.athlete?.id);
       if (!wantsAssessment) {
         response = privateJson({
           run: asRun(detail),
           splits,
           canAssess: key !== null,
+          assessmentStatus: status,
+          athleteId: Number.isSafeInteger(detail.athlete?.id)
+            ? detail.athlete?.id
+            : null,
         });
       } else if (!key) {
         response = privateJson(
@@ -196,11 +220,7 @@ export async function POST(request: NextRequest) {
         }
       }
     } else {
-      const activities = await getStrava<Activity[]>(
-        "athlete/activities?per_page=50",
-        token.access_token,
-      );
-      response = privateJson({ runs: activities.filter(isRun).map(asRun) });
+      response = privateJson(await listStravaRuns(token.access_token));
     }
 
     if (token !== stored) await saveSession(response, token);

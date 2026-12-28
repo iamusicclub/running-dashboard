@@ -57,40 +57,6 @@ canvas:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-.topbar {
-  border-bottom: 1px solid var(--line);
-}
-.topbar-inner {
-  max-width: 952px;
-  margin: auto;
-  min-height: 57px;
-  padding: 0 var(--pad);
-  display: grid;
-  align-items: center;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 15px;
-}
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 0.9rem;
-  font-weight: 680;
-  letter-spacing: -0.025em;
-  justify-self: start;
-  white-space: nowrap;
-}
-nav {
-  display: flex;
-  gap: 26px;
-  color: var(--muted);
-  font-size: 0.79rem;
-  font-weight: 600;
-}
-nav a:hover,
-a.brand:hover {
-  color: var(--accent);
-}
 main {
   max-width: 952px;
   padding: 37px var(--pad) 0;
@@ -375,13 +341,6 @@ dialog::backdrop {
   main {
     padding-top: 28px;
   }
-  .topbar-inner {
-    min-height: 48px;
-    grid-template-columns: 1fr auto;
-  }
-  nav {
-    display: none;
-  }
   .masthead {
     align-items: start;
     flex-direction: column;
@@ -416,23 +375,6 @@ dialog::backdrop {
     scroll-behavior: auto;
   }
 }
-.logo {
-  height: 14px;
-  width: 14px;
-  flex: none;
-  transform: skew(-12deg);
-  background:
-    linear-gradient(var(--accent) 0 100%) left bottom/2px 6px no-repeat,
-    linear-gradient(var(--accent) 0 100%) center bottom/2px 10px no-repeat,
-    linear-gradient(var(--accent) 0 100%) right bottom/2px 14px no-repeat;
-}
-.top-link {
-  justify-self: end;
-  font-size: 0.72rem;
-  color: var(--quiet);
-  white-space: nowrap;
-}
-.top-link:hover,
 .footer a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -533,12 +475,6 @@ select {
 .section-rule > .analysis-grid {
   padding-top: 10px;
 }
-.run-pickers {
-  flex-wrap: wrap;
-}
-.run-pickers select:first-of-type {
-  max-width: 100%;
-}
 .empty-chart,
 .notice {
   margin: 10px 0;
@@ -567,28 +503,6 @@ select {
 }
 .secondary {
   color: var(--muted);
-}
-.file-action {
-  position: relative;
-  cursor: pointer;
-  overflow: hidden;
-}
-.file-action:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-.file-action input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.band-key {
-  display: inline-block;
-  width: 11px;
-  height: 6px;
-  background: #cddaf7;
-  margin-right: 4px;
 }
 .dialog-actions {
   display: flex;

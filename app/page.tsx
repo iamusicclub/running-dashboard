@@ -16,7 +16,6 @@ import {
 } from "../lib/workout-plan";
 import {
   assessTrend,
-  assessWorkout,
   duration,
   formatNumber,
   fullDate,
@@ -25,14 +24,13 @@ import {
   paceText,
   perKm,
   progress,
-  readTcx,
   sessionDistance,
   sessionTypes,
   shortDate,
+  shiftDay,
   trendDescriptions,
   ukDay,
   withEdit,
-  workoutTotals,
   type Assessment,
   type Metric,
   type PlanEdit,
@@ -40,17 +38,18 @@ import {
   type SessionType,
   type TrainingWeek,
   type Trend,
-  type Workout,
 } from "../lib/journal";
-import { demoToday, demoWeek, demoWorkouts } from "../lib/journal-demo";
 import {
   matchTrainingWeek,
   type MatchablePlannedSession,
   type MatchableRun,
 } from "../lib/session-matching";
-import type { StravaRun, StravaSplit } from "../lib/strava-activity";
+import type {
+  StravaAssessmentStatus,
+  StravaRun,
+  StravaSplit,
+} from "../lib/strava-activity";
 
-const workoutsKey = "run-journal-tcx-v1";
 const editsKey = "run-journal-plan-edits-v1";
 const syncInterval = 30 * 60 * 1000;
 const metricOptions = {
@@ -72,6 +71,8 @@ type StravaDetail = {
   run: StravaRun;
   splits: StravaSplit[];
   canAssess: boolean;
+  assessmentStatus: StravaAssessmentStatus;
+  athleteId: number | null;
 };
 type PlanDraft = Omit<PlanEdit, "blocks"> & { blocks: BlockDraft[] };
 
@@ -137,15 +138,7 @@ function Narrative({
   );
 }
 
-function Metrics({
-  metres,
-  seconds,
-  elapsed = false,
-}: {
-  metres: number;
-  seconds: number;
-  elapsed?: boolean;
-}) {
+function Metrics({ metres, seconds }: { metres: number; seconds: number }) {
   const pace = perKm(metres, seconds);
   return (
     <dl className="metrics">
@@ -162,7 +155,7 @@ function Metrics({
         </dd>
       </div>
       <div>
-        <dt>{elapsed ? "Recorded time" : "Moving time"}</dt>
+        <dt>Moving time</dt>
         <dd>{duration(seconds)}</dd>
       </div>
     </dl>
@@ -214,44 +207,53 @@ function planPace(session: MatchablePlannedSession) {
   );
 }
 
-function matchingRun(run: Workout): MatchableRun {
-  const total = workoutTotals(run);
+function matchingRun(run: StravaRun): MatchableRun {
   return {
-    id: run.id,
+    id: String(run.id),
     name: run.name,
     date: run.date,
-    distance: (total.distance / 1000).toFixed(2),
-    time: duration(total.seconds),
-    runType: run.type,
-    avgHr: total.heart?.toString() ?? "",
-    elevation: "",
-    distanceMeters: total.distance,
-    movingTimeSeconds: total.seconds,
-    paceSecondsPerKm: total.pace,
-    averageHeartrate: total.heart,
-    laps: run.laps.map((lap) => ({
-      distance: lap.metres,
-      elapsed_time: lap.seconds,
-      average_heartrate: lap.heart,
-    })),
+    distance: (run.distanceMeters / 1000).toFixed(2),
+    time: duration(run.movingSeconds),
+    runType: "",
+    avgHr: run.averageHeartRate?.toString() ?? "",
+    elevation: run.ascentMetres?.toString() ?? "",
+    source: "strava",
+    distanceMeters: run.distanceMeters,
+    movingTimeSeconds: run.movingSeconds,
+    paceSecondsPerKm: perKm(run.distanceMeters, run.movingSeconds),
+    averageHeartrate: run.averageHeartRate,
+    workoutType: run.workoutType,
   };
 }
 
+function assessmentStatusText(detail: StravaDetail | undefined, error: string) {
+  if (!detail)
+    return error
+      ? "Activity details are unavailable."
+      : "Loading activity details…";
+  if (detail.assessmentStatus === "ready")
+    return "Loading the training plan for your assessment…";
+  if (detail.assessmentStatus === "account-mismatch")
+    return "This Strava account does not match the athlete configured for AI assessments.";
+  if (detail.assessmentStatus === "owner-unavailable")
+    return "Strava did not return an owner for this activity.";
+  return "AI assessment needs an OpenAI API key and athlete ID in the hosting settings.";
+}
+
 const localType = (type: string): SessionType =>
-  type in sessionTypes ? (type as SessionType) : "other";
+  Object.hasOwn(sessionTypes, type) ? (type as SessionType) : "other";
 const activityConsent =
-  "Connecting shows your recent Strava runs, dates, pace, heart rate and elevation. The dashboard fetches these directly from Strava while open. Disconnect here to end this browser session, or revoke the app in Strava settings.";
+  "Connecting shows your recent Strava runs, dates, pace, heart rate and elevation. The dashboard fetches these from Strava while open. For the configured account, workout metrics and planned targets go to OpenAI for assessments. You can disconnect here or revoke access in Strava.";
 
 export default function HomePage() {
-  const [mode, setMode] = useState<"live" | "demo">();
   const [weeks, setWeeks] = useState<TrainingWeek[]>([]);
   const [planError, setPlanError] = useState("");
   const [planLoaded, setPlanLoaded] = useState(false);
-  const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [edits, setEdits] = useState<Record<string, PlanEdit>>({});
   const [weekOffset, setWeekOffset] = useState(0);
-  const [source, setSource] = useState<"strava" | "imported">("strava");
   const [connected, setConnected] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [historyTruncated, setHistoryTruncated] = useState(false);
   const [stravaRuns, setStravaRuns] = useState<StravaRun[]>([]);
   const [stravaId, setStravaId] = useState("");
   const [stravaDetail, setStravaDetail] = useState<StravaDetail>();
@@ -269,10 +271,8 @@ export default function HomePage() {
   }, []);
   const [syncStatus, setSyncStatus] = useState("");
   const [stravaError, setStravaError] = useState("");
-  const [importStatus, setImportStatus] = useState("");
-  const [workoutId, setWorkoutId] = useState("");
   const [metric, setMetric] = useState<Metric>("pace");
-  const [trend, setTrend] = useState<Trend>("speed");
+  const [trend, setTrend] = useState<Trend>("distance");
   const [range, setRange] = useState(6);
   const editor = useRef<HTMLDialogElement>(null);
   const [editRows, setEditRows] = useState<MatchablePlannedSession[]>([]);
@@ -281,28 +281,16 @@ export default function HomePage() {
   const syncRequest = useRef<AbortController | null>(null);
   const detailRequest = useRef<AbortController | null>(null);
   const lastAttempt = useRef(0);
-  const demo = mode === "demo";
-  const today = demo ? demoToday : ukDay(new Date());
+  const today = ukDay(new Date());
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const preview = params.get("demo") === "1";
-    setMode(preview ? "demo" : "live");
-    setWorkouts(preview ? demoWorkouts : stored<Workout[]>(workoutsKey, []));
-    setEdits(preview ? {} : stored<Record<string, PlanEdit>>(editsKey, {}));
-    if (preview) {
-      setWeeks([demoWeek]);
-      setPlanLoaded(true);
-      setSource("imported");
-    } else if (params.get("strava") === "failed") {
+    setEdits(stored<Record<string, PlanEdit>>(editsKey, {}));
+    if (params.get("strava") === "failed") {
       setStravaError(
         "The Strava connection did not complete. You can try again.",
       );
     }
-  }, []);
-
-  useEffect(() => {
-    if (mode !== "live") return;
     const controller = new AbortController();
     getData<{ weeks: TrainingWeek[] }>("/api/training-plan", {
       signal: controller.signal,
@@ -325,7 +313,7 @@ export default function HomePage() {
         if (!controller.signal.aborted) setStravaError(statusMessage(error));
       });
     return () => controller.abort();
-  }, [mode]);
+  }, []);
 
   const sync = useCallback(async (force = false) => {
     if (
@@ -339,12 +327,17 @@ export default function HomePage() {
     setSyncStatus("Checking for new runs…");
     setStravaError("");
     try {
-      const data = await getData<{ runs: StravaRun[] }>("/api/strava/sync", {
+      const data = await getData<{
+        runs: StravaRun[];
+        historyTruncated: boolean;
+      }>("/api/strava/sync", {
         method: "POST",
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
       setStravaRuns(data.runs);
+      setHistoryLoaded(true);
+      setHistoryTruncated(data.historyTruncated);
       setStravaId((previous) =>
         data.runs.some((run) => String(run.id) === previous)
           ? previous
@@ -357,6 +350,8 @@ export default function HomePage() {
       if (controller.signal.aborted) return;
       if (error instanceof DataError && error.status === 401) {
         setConnected(false);
+        setHistoryLoaded(false);
+        setHistoryTruncated(false);
         setStravaRuns([]);
         setStravaAssessments({});
         setStravaDetail(undefined);
@@ -369,7 +364,7 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    if (!connected || demo) return;
+    if (!connected) return;
     const onVisible = () => {
       if (document.visibilityState === "visible") void sync();
     };
@@ -380,11 +375,11 @@ export default function HomePage() {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [connected, demo, sync]);
+  }, [connected, sync]);
 
   useEffect(() => {
     setStravaDetail(undefined);
-    if (!connected || !stravaId || source !== "strava") return;
+    if (!connected || !stravaId) return;
     const controller = new AbortController();
     detailRequest.current = controller;
     getData<StravaDetail>(
@@ -398,6 +393,8 @@ export default function HomePage() {
         if (controller.signal.aborted) return;
         if (error instanceof DataError && error.status === 401) {
           setConnected(false);
+          setHistoryLoaded(false);
+          setHistoryTruncated(false);
           setStravaRuns([]);
           setStravaAssessments({});
         }
@@ -411,7 +408,7 @@ export default function HomePage() {
         setStravaError(statusMessage(error));
       });
     return () => controller.abort();
-  }, [connected, source, stravaId, stravaRuns]);
+  }, [connected, stravaId, stravaRuns]);
 
   async function disconnect() {
     syncRequest.current?.abort();
@@ -419,6 +416,8 @@ export default function HomePage() {
     try {
       await getData("/api/strava/connect", { method: "DELETE" });
       setConnected(false);
+      setHistoryLoaded(false);
+      setHistoryTruncated(false);
       setStravaRuns([]);
       setStravaId("");
       setStravaAssessments({});
@@ -453,25 +452,58 @@ export default function HomePage() {
       ),
     [week, edits],
   );
-  const matched = useMemo(
+  const runsByDate = useMemo(() => {
+    const grouped = new Map<string, MatchableRun[]>();
+    for (const run of stravaRuns) {
+      const day = grouped.get(run.date) ?? [];
+      day.push(matchingRun(run));
+      grouped.set(run.date, day);
+    }
+    return grouped;
+  }, [stravaRuns]);
+
+  const matchesByWeek = useMemo(
     () =>
-      matchTrainingWeek(
-        sessions,
-        workouts
-          .filter(
-            (run) =>
-              week &&
-              run.date >= week.weekStartingDate &&
-              run.date <= week.weekEndingDate,
-          )
-          .map(matchingRun),
+      new Map(
+        weeks.map((week) => {
+          const runs = Array.from(
+            { length: 7 },
+            (_, day) =>
+              runsByDate.get(shiftDay(week.weekStartingDate, day)) ?? [],
+          ).flat();
+          const planned = week.sessions.map((session) =>
+            withEdit(session, edits[session.id]),
+          );
+          return [week.id, matchTrainingWeek(planned, runs)];
+        }),
       ),
-    [sessions, workouts, week],
+    [weeks, runsByDate, edits],
   );
+  const matched = week ? (matchesByWeek.get(week.id) ?? []) : [];
+  const earliestVisibleRun = stravaRuns.at(-1)?.date;
+  const oldestWeek = shiftDay(today, -(26 * 7 - 1));
+  const weekHasHistory =
+    historyLoaded &&
+    !!week &&
+    week.weekStartingDate >= oldestWeek &&
+    (!historyTruncated ||
+      (!!earliestVisibleRun && week.weekStartingDate > earliestVisibleRun));
+
+  const plannedTypes = useMemo(() => {
+    const types = new Map<number, SessionType>();
+    for (const matches of matchesByWeek.values()) {
+      for (const match of matches) {
+        for (const id of match.matchedRunIds) {
+          types.set(Number(id), localType(match.plannedSession.sessionType));
+        }
+      }
+    }
+    return types;
+  }, [matchesByWeek]);
+
   const planKm = sessions
     .filter((session) => !session.isRestDay)
     .reduce((total, session) => total + (sessionDistance(session) ?? 0), 0);
-  const imported = workouts.find((run) => run.id === workoutId) ?? workouts[0];
   const viewedRun =
     stravaRuns.find((run) => String(run.id) === stravaId) ?? stravaRuns[0];
   const detail =
@@ -512,20 +544,6 @@ export default function HomePage() {
   const assessmentCacheKey = viewedRun
     ? `${viewedRun.id}:${assessmentBody}`
     : "";
-  const workoutWeek = imported
-    ? weeks.find(
-        (week) =>
-          week.weekStartingDate <= imported.date &&
-          week.weekEndingDate >= imported.date,
-      )
-    : undefined;
-  const rawWorkoutSession = workoutWeek?.sessions.find(
-    (session) => session.plannedDate === imported?.date,
-  );
-  const workoutSession = rawWorkoutSession
-    ? withEdit(rawWorkoutSession, edits[rawWorkoutSession.id])
-    : undefined;
-
   function openEdit() {
     setEditError("");
     setEditRows(sessions);
@@ -604,7 +622,7 @@ export default function HomePage() {
       }
     }
     try {
-      if (!demo) localStorage.setItem(editsKey, JSON.stringify(updated));
+      localStorage.setItem(editsKey, JSON.stringify(updated));
       setEdits(updated);
       editor.current?.close();
     } catch {
@@ -612,91 +630,15 @@ export default function HomePage() {
     }
   }
 
-  function saveWorkouts(next: Workout[]) {
-    if (!demo) localStorage.setItem(workoutsKey, JSON.stringify(next));
-    setWorkouts(next);
-  }
-
-  async function importFiles(event: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.currentTarget.files ?? []);
-    event.currentTarget.value = "";
-    if (!files.length) return;
-    setImportStatus("Reading TCX files…");
-    const results = await Promise.allSettled(
-      files.map((file) => readTcx(file)),
-    );
-    const parsed = results.flatMap((result) =>
-      result.status === "fulfilled" ? result.value : [],
-    );
-    const errors = results.flatMap((result, index) =>
-      result.status === "rejected"
-        ? [`${files[index].name}: ${statusMessage(result.reason)}`]
-        : [],
-    );
-    const records = new Map(workouts.map((run) => [run.id, run]));
-    for (const run of parsed) {
-      const original = records.get(run.id);
-      const planned = weeks
-        .find(
-          (week) =>
-            week.weekStartingDate <= run.date &&
-            week.weekEndingDate >= run.date,
-        )
-        ?.sessions.find((session) => run.date === session.plannedDate);
-      const type =
-        original?.type ??
-        (planned
-          ? localType(withEdit(planned, edits[planned.id]).sessionType)
-          : "other");
-      records.set(run.id, { ...run, type });
-    }
-    try {
-      if (parsed.length) {
-        saveWorkouts(
-          [...records.values()].sort((a, b) => b.id.localeCompare(a.id)),
-        );
-        setWorkoutId(parsed[0].id);
-        setSource("imported");
-      }
-      setImportStatus(
-        [
-          `${parsed.length} ${parsed.length === 1 ? "run" : "runs"} imported or updated.`,
-          ...errors,
-        ].join(" "),
-      );
-    } catch {
-      setImportStatus(
-        "The browser could not save the import. Try importing fewer files.",
-      );
-    }
-  }
-
-  function updateRunType(type: SessionType) {
-    if (!imported) return;
-    try {
-      saveWorkouts(
-        workouts.map((run) =>
-          run.id === imported.id ? { ...run, type } : run,
-        ),
-      );
-    } catch {
-      setImportStatus("The browser could not save the session type.");
-    }
-  }
-
   const series = useMemo(
-    () => progress(workouts, trend, range, today),
-    [workouts, trend, range, today],
+    () => progress(stravaRuns, plannedTypes, trend, range, today),
+    [stravaRuns, plannedTypes, trend, range, today],
   );
   const last = series.filter((point) => point.value !== null).at(-1);
   const formatTrend = trend === "distance" ? formatNumber : paceText;
   const canSwitch = weeks.length > 1;
   const weeklyTitle =
     currentWeek === weekIndex ? "This week’s plan" : "Weekly plan";
-  const importedPoints: Point[] = (imported?.laps ?? []).map((lap, index) => ({
-    label: `Lap ${index + 1}`,
-    value: metric === "pace" ? perKm(lap.metres, lap.seconds) : lap[metric],
-  }));
   const stravaPoints: Point[] = (detail?.splits ?? []).map((split) => ({
     label: `Split ${split.number} · ${Math.round(split.distanceMetres)} m`,
     shortLabel: `${split.number} km`,
@@ -707,44 +649,15 @@ export default function HomePage() {
           ? split.averageHeartRate
           : split.elevationChange,
   }));
-  const targetBand =
-    imported &&
-    ["easy", "recovery", "steady", "long-run"].includes(imported.type)
-      ? paceBand(workoutSession?.targetPaceText)
-      : null;
-
   return (
     <>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <a className="brand" href="#">
-            <span className="logo" aria-hidden="true" />
-            Run Journal
-          </a>
-          <nav aria-label="On this page">
-            <a href="#plan">Plan</a>
-            <a href="#runs">Runs</a>
-            <a href="#progress">Progress</a>
-          </nav>
-          {demo ? (
-            <a className="top-link" href="/">
-              Exit sample view
-            </a>
-          ) : (
-            <a className="top-link" href="/?demo=1">
-              Sample view
-            </a>
-          )}
-        </div>
-      </header>
       <main>
         <header className="masthead">
-          <h1>Training overview</h1>
+          <h1>Scott Coulters Run Journal</h1>
           <p className="mast-date">
             {week
               ? `${shortDate(week.weekStartingDate)} – ${fullDate(week.weekEndingDate)}`
               : fullDate(today)}
-            {demo ? " · Sample data" : ""}
           </p>
         </header>
 
@@ -792,13 +705,28 @@ export default function HomePage() {
               <>
                 <div className="plan-summary">
                   <p>
-                    <strong>{formatNumber(planKm)} km planned</strong> ·{" "}
-                    {
-                      matched.filter((match) => match.status === "completed")
-                        .length
-                    }{" "}
-                    of {sessions.filter((session) => !session.isRestDay).length}{" "}
-                    sessions matched as complete from imports
+                    <strong>{formatNumber(planKm)} km planned</strong>
+                    {weekHasHistory ? (
+                      <>
+                        {" "}
+                        ·{" "}
+                        {
+                          matched.filter(
+                            (match) => match.status === "completed",
+                          ).length
+                        }
+                        {" of "}
+                        {
+                          sessions.filter((session) => !session.isRestDay)
+                            .length
+                        }
+                        {" sessions matched as complete on Strava"}
+                      </>
+                    ) : !connected ? (
+                      " · Connect Strava to match completed runs"
+                    ) : (
+                      ""
+                    )}
                   </p>
                 </div>
                 <table className="plan-table">
@@ -821,9 +749,11 @@ export default function HomePage() {
                         ? "Rest"
                         : session.plannedDate > today
                           ? "Planned"
-                          : match?.matchedRunIds.length
-                            ? match.statusLabel
-                            : "Unmatched";
+                          : !weekHasHistory
+                            ? "—"
+                            : match?.matchedRunIds.length
+                              ? match.statusLabel
+                              : "Unmatched";
                       return (
                         <tr key={session.id}>
                           <td>{session.dayName.slice(0, 3)}</td>
@@ -859,339 +789,238 @@ export default function HomePage() {
             <div className="section-title">
               <h2 id="runs-title">Run analysis</h2>
             </div>
-            <Controls
-              label="Activity source"
-              options={
-                demo
-                  ? { imported: "Sample workouts" }
-                  : { strava: "Strava", imported: "Imported workouts" }
-              }
-              value={source}
-              set={(value) => {
-                setSource(value as "strava" | "imported");
-                setMetric("pace");
-              }}
-            />
+            <span className="source">Strava</span>
           </div>
-          {source === "strava" ? (
-            <div className="section-rule">
-              {stravaError && (
-                <p className="notice" role="status">
-                  {stravaError}
-                </p>
-              )}
-              {connected ? (
-                <>
-                  <div className="connection-row">
-                    <span role="status">
-                      {syncStatus || "Strava connected"}
-                    </span>
-                    <div className="inline-actions">
-                      <button
-                        className="action"
-                        type="button"
-                        onClick={() => void sync(true)}
-                        disabled={syncStatus === "Checking for new runs…"}
-                      >
-                        Sync now
-                      </button>
-                      <button
-                        className="action secondary"
-                        type="button"
-                        onClick={() => void disconnect()}
-                      >
-                        Disconnect
-                      </button>
-                    </div>
-                  </div>
-                  {viewedRun ? (
-                    <div className="analysis-grid">
-                      <div className="chart-panel">
-                        <label className="sr-only" htmlFor="strava-run-select">
-                          Strava run
-                        </label>
-                        <select
-                          id="strava-run-select"
-                          value={String(viewedRun.id)}
-                          onChange={(event) => setStravaId(event.target.value)}
-                        >
-                          {stravaRuns.map((item) => (
-                            <option value={String(item.id)} key={item.id}>
-                              {shortDate(item.date)} · {item.name}
-                            </option>
-                          ))}
-                        </select>
-                        <h3 className="run-heading">{viewedRun.name}</h3>
-                        <p className="run-meta">{fullDate(viewedRun.date)}</p>
-                        {detail?.canAssess && comparisonSessions.length > 0 && (
-                          <div className="run-plan-picker">
-                            <label htmlFor="run-plan">Compare with plan</label>
-                            <select
-                              id="run-plan"
-                              value={chosenPlan?.id ?? ""}
-                              onChange={(event) => {
-                                const value = event.target.value;
-                                setPlanForRun((previous) => ({
-                                  ...previous,
-                                  [viewedRun.id]: value,
-                                }));
-                              }}
-                            >
-                              <option value="">No planned session</option>
-                              {comparisonSessions.map((session) => (
-                                <option key={session.id} value={session.id}>
-                                  {session.dayName.slice(0, 3)} ·{" "}
-                                  {session.title}
-                                </option>
-                              ))}
-                            </select>
-                            {chosenBlocks.length > 0 && (
-                              <p className="run-meta">
-                                {plannedBlocksLabel(chosenBlocks)}
-                              </p>
-                            )}
-                          </div>
-                        )}
-                        <Metrics
-                          metres={viewedRun.distanceMeters}
-                          seconds={viewedRun.movingSeconds}
-                        />
-                        <Controls
-                          label="Run chart metric"
-                          options={metricOptions}
-                          value={metric}
-                          set={(value) => setMetric(value as Metric)}
-                        />
-                        {detail ? (
-                          <JournalChart
-                            key={`strava-${viewedRun.id}-${metric}`}
-                            label={metricOptions[metric]}
-                            points={stravaPoints}
-                            format={displays[metric]}
-                            invert={metric === "pace"}
-                            bars={metric !== "heart"}
-                          />
-                        ) : (
-                          <p className="empty-chart">
-                            {stravaError
-                              ? "Splits are unavailable."
-                              : "Loading splits…"}
-                          </p>
-                        )}
-                      </div>
-                      {detail?.canAssess && planLoaded ? (
-                        <StravaRunAssessment
-                          key={assessmentCacheKey}
-                          activityId={viewedRun.id}
-                          planBody={assessmentBody}
-                          assessment={stravaAssessments[assessmentCacheKey]}
-                          onResult={saveAssessment}
-                        />
-                      ) : (
-                        <aside
-                          className="narrative"
-                          aria-label="Strava activity details"
-                        >
-                          <p className="label">Activity details</p>
-                          <h3>{viewedRun.name}</h3>
-                          <p>
-                            {viewedRun.averageHeartRate === null
-                              ? "No average heart rate recorded."
-                              : `Average heart rate ${Math.round(viewedRun.averageHeartRate)} bpm.`}
-                            {viewedRun.ascentMetres === null
-                              ? ""
-                              : ` Total elevation gain ${Math.round(viewedRun.ascentMetres)} m.`}
-                          </p>
-                          <p>
-                            Import a workout directly from your watch to compare
-                            it with your plan and get a training assessment.
-                          </p>
-                          <p>
-                            <a
-                              className="action"
-                              href={`https://www.strava.com/activities/${viewedRun.id}`}
-                            >
-                              View activity on Strava
-                            </a>
-                          </p>
-                        </aside>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="empty-chart">
-                      {syncStatus === "Checking for new runs…"
-                        ? "Loading runs…"
-                        : "No runs found in the latest Strava activities."}
-                    </p>
-                  )}
-                </>
-              ) : (
-                <div className="connect-panel">
-                  <p>{activityConsent}</p>
-                  <a className="action" href="/api/strava/connect">
-                    Connect Strava
-                  </a>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="section-rule">
-              {!demo && (
+          <div className="section-rule">
+            {stravaError && (
+              <p className="notice" role="status">
+                {stravaError}
+              </p>
+            )}
+            {connected ? (
+              <>
                 <div className="connection-row">
-                  <span>
-                    TCX activity files exported directly from your watch or
-                    Garmin Connect
-                  </span>
-                  <label className="action file-action">
-                    Import TCX
-                    <input
-                      type="file"
-                      accept=".tcx,application/xml,text/xml"
-                      multiple
-                      onChange={importFiles}
-                    />
-                  </label>
+                  <span role="status">{syncStatus || "Strava connected"}</span>
+                  <div className="inline-actions">
+                    <button
+                      className="action"
+                      type="button"
+                      onClick={() => void sync(true)}
+                      disabled={syncStatus === "Checking for new runs…"}
+                    >
+                      Sync now
+                    </button>
+                    <button
+                      className="action secondary"
+                      type="button"
+                      onClick={() => void disconnect()}
+                    >
+                      Disconnect
+                    </button>
+                  </div>
                 </div>
-              )}
-              {importStatus && (
-                <p className="notice" role="status">
-                  {importStatus}
-                </p>
-              )}
-              {imported ? (
-                <div className="analysis-grid">
-                  <div className="chart-panel">
-                    <div className="inline-actions run-pickers">
-                      <label className="sr-only" htmlFor="workout-select">
-                        Imported run
+                {viewedRun ? (
+                  <div className="analysis-grid">
+                    <div className="chart-panel">
+                      <label className="sr-only" htmlFor="strava-run-select">
+                        Strava run
                       </label>
                       <select
-                        id="workout-select"
-                        value={imported.id}
-                        onChange={(event) => setWorkoutId(event.target.value)}
+                        id="strava-run-select"
+                        value={String(viewedRun.id)}
+                        onChange={(event) => setStravaId(event.target.value)}
                       >
-                        {workouts.map((run) => (
-                          <option key={run.id} value={run.id}>
-                            {shortDate(run.date)} · {run.name}
+                        {stravaRuns.map((item) => (
+                          <option value={String(item.id)} key={item.id}>
+                            {shortDate(item.date)} · {item.name}
                           </option>
                         ))}
                       </select>
-                      <label className="sr-only" htmlFor="workout-type">
-                        Imported run session type
-                      </label>
-                      <select
-                        id="workout-type"
-                        value={imported.type}
-                        onChange={(event) =>
-                          updateRunType(event.target.value as SessionType)
-                        }
-                      >
-                        {Object.entries(sessionTypes)
-                          .filter(
-                            ([key]) =>
-                              key !== "rest" && key !== "cross-training",
-                          )
-                          .map(([key, text]) => (
-                            <option key={key} value={key}>
-                              {text}
-                            </option>
-                          ))}
-                      </select>
+                      <h3 className="run-heading">{viewedRun.name}</h3>
+                      <p className="run-meta">{fullDate(viewedRun.date)}</p>
+                      {detail?.canAssess && comparisonSessions.length > 0 && (
+                        <div className="run-plan-picker">
+                          <label htmlFor="run-plan">Compare with plan</label>
+                          <select
+                            id="run-plan"
+                            value={chosenPlan?.id ?? ""}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              setPlanForRun((previous) => ({
+                                ...previous,
+                                [viewedRun.id]: value,
+                              }));
+                            }}
+                          >
+                            <option value="">No planned session</option>
+                            {comparisonSessions.map((session) => (
+                              <option key={session.id} value={session.id}>
+                                {session.dayName.slice(0, 3)} · {session.title}
+                              </option>
+                            ))}
+                          </select>
+                          {chosenBlocks.length > 0 && (
+                            <p className="run-meta">
+                              {plannedBlocksLabel(chosenBlocks)}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                      <Metrics
+                        metres={viewedRun.distanceMeters}
+                        seconds={viewedRun.movingSeconds}
+                      />
+                      <Controls
+                        label="Run chart metric"
+                        options={metricOptions}
+                        value={metric}
+                        set={(value) => setMetric(value as Metric)}
+                      />
+                      {detail ? (
+                        <JournalChart
+                          key={`strava-${viewedRun.id}-${metric}`}
+                          label={metricOptions[metric]}
+                          points={stravaPoints}
+                          format={displays[metric]}
+                          invert={metric === "pace"}
+                          bars={metric !== "heart"}
+                        />
+                      ) : (
+                        <p className="empty-chart">
+                          {stravaError
+                            ? "Splits are unavailable."
+                            : "Loading splits…"}
+                        </p>
+                      )}
                     </div>
-                    <h3 className="run-heading">{imported.name}</h3>
-                    <p className="run-meta">
-                      {fullDate(imported.date)} · {labelType(imported.type)}
-                    </p>
-                    <Metrics
-                      metres={workoutTotals(imported).distance}
-                      seconds={workoutTotals(imported).seconds}
-                      elapsed
-                    />
-                    <Controls
-                      label="Run chart metric"
-                      options={metricOptions}
-                      value={metric}
-                      set={(value) => setMetric(value as Metric)}
-                    />
-                    <JournalChart
-                      key={`import-${imported.id}-${metric}`}
-                      label={metricOptions[metric]}
-                      points={importedPoints}
-                      format={displays[metric]}
-                      band={metric === "pace" ? targetBand : null}
-                      invert={metric === "pace"}
-                      bars={metric !== "heart"}
-                    />
-                    {metric === "pace" && targetBand && (
-                      <p className="run-meta">
-                        <span className="band-key" /> Target pace{" "}
-                        {planPace(workoutSession!)}
-                      </p>
+                    {detail?.canAssess && planLoaded ? (
+                      <StravaRunAssessment
+                        key={assessmentCacheKey}
+                        activityId={viewedRun.id}
+                        planBody={assessmentBody}
+                        assessment={stravaAssessments[assessmentCacheKey]}
+                        onResult={saveAssessment}
+                      />
+                    ) : (
+                      <aside
+                        className="narrative"
+                        aria-label="Strava activity details"
+                      >
+                        <p className="label">AI run assessment</p>
+                        <p role="status">
+                          {assessmentStatusText(detail, stravaError)}
+                        </p>
+                        <p>
+                          {viewedRun.averageHeartRate === null
+                            ? "No average heart rate recorded."
+                            : `Average heart rate ${Math.round(viewedRun.averageHeartRate)} bpm.`}
+                          {viewedRun.ascentMetres === null
+                            ? ""
+                            : ` Total elevation gain ${Math.round(viewedRun.ascentMetres)} m.`}
+                        </p>
+                        {detail?.athleteId != null &&
+                          detail.assessmentStatus !== "ready" && (
+                            <p>
+                              Connected Strava athlete ID{" "}
+                              <code>{detail.athleteId}</code>
+                            </p>
+                          )}
+                        <p>
+                          <a
+                            className="action"
+                            href={`https://www.strava.com/activities/${viewedRun.id}`}
+                          >
+                            View activity on Strava
+                          </a>
+                        </p>
+                      </aside>
                     )}
                   </div>
-                  <Narrative
-                    label="Run assessment"
-                    assessment={assessWorkout(imported, workoutSession)}
-                  />
-                </div>
-              ) : (
-                <p className="empty-chart">
-                  Import your first run to see lap charts and a training
-                  assessment.
-                </p>
-              )}
-            </div>
-          )}
+                ) : (
+                  <p className="empty-chart">
+                    {syncStatus === "Checking for new runs…"
+                      ? "Loading runs…"
+                      : "No Strava runs in the last six months."}
+                  </p>
+                )}
+              </>
+            ) : (
+              <div className="connect-panel">
+                <p>{activityConsent}</p>
+                <a className="action" href="/api/strava/connect">
+                  Connect Strava
+                </a>
+              </div>
+            )}
+          </div>
         </section>
 
         <section id="progress" aria-labelledby="progress-title">
           <div className="section-head">
             <div className="section-title">
               <h2 id="progress-title">Training progress</h2>
-              <span className="source">Imported workouts</span>
+              <span className="source">Strava</span>
             </div>
           </div>
-          <div className="analysis-grid section-rule">
-            <div className="chart-panel">
-              <div className="progress-top">
-                <Controls
-                  label="Progress metric"
-                  options={trendOptions}
-                  value={trend}
-                  set={(value) => setTrend(value as Trend)}
-                />
-                <Controls
-                  label="Time range"
-                  options={{ "6": "6 weeks", "26": "6 months" }}
-                  value={String(range)}
-                  set={(value) => setRange(Number(value))}
+          {historyLoaded ? (
+            <>
+              {historyTruncated && (
+                <p className="notice">
+                  Strava returned a partial history. Earlier weeks may be
+                  incomplete.
+                </p>
+              )}
+              <div className="analysis-grid section-rule">
+                <div className="chart-panel">
+                  <div className="progress-top">
+                    <Controls
+                      label="Progress metric"
+                      options={trendOptions}
+                      value={trend}
+                      set={(value) => setTrend(value as Trend)}
+                    />
+                    <Controls
+                      label="Time range"
+                      options={{ "6": "6 weeks", "26": "6 months" }}
+                      value={String(range)}
+                      set={(value) => setRange(Number(value))}
+                    />
+                  </div>
+                  {last?.value != null && (
+                    <div className="metric-value">
+                      {formatTrend(last.value)}{" "}
+                      <small>{trend === "distance" ? "km" : "/km"}</small>
+                    </div>
+                  )}
+                  <p className="run-meta">{trendDescriptions[trend]}</p>
+                  <JournalChart
+                    key={`${trend}-${range}`}
+                    label={trendOptions[trend]}
+                    points={series}
+                    format={formatTrend}
+                    invert={trend !== "distance"}
+                    bars={trend === "distance"}
+                  />
+                </div>
+                <Narrative
+                  label="Progress assessment"
+                  assessment={assessTrend(series, trend)}
                 />
               </div>
-              {last?.value != null && (
-                <div className="metric-value">
-                  {formatTrend(last.value)}{" "}
-                  <small>{trend === "distance" ? "km" : "/km"}</small>
-                </div>
-              )}
-              <p className="run-meta">{trendDescriptions[trend]}</p>
-              <JournalChart
-                key={`${trend}-${range}`}
-                label={trendOptions[trend]}
-                points={series}
-                format={formatTrend}
-                invert={trend !== "distance"}
-                bars={trend === "distance"}
-              />
-            </div>
-            <Narrative
-              label="Progress assessment"
-              assessment={assessTrend(series, trend)}
-            />
-          </div>
+            </>
+          ) : (
+            <p className="empty-chart section-rule">
+              {connected
+                ? stravaError
+                  ? "Strava history is unavailable."
+                  : "Loading Strava history…"
+                : "Connect Strava to see your training progress."}
+            </p>
+          )}
         </section>
 
         <footer className="footer">
-          <span>Plan edits and TCX imports are saved in this browser.</span>
+          <span>Plan edits are saved in this browser.</span>
           {connected && (
             <a href="https://www.strava.com/settings/apps">
               Manage Strava app access
