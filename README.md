@@ -1,4 +1,4 @@
-# Scott Coulters Run Journal
+# Scott Coulter’s Run Journal
 
 A one-page Next.js dashboard for a personal training plan, recent Strava activity and workout analysis.
 
