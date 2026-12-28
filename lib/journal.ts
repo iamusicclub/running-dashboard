@@ -1,4 +1,5 @@
 import type { MatchablePlannedSession } from "./session-matching";
+import type { WorkoutBlock } from "./workout-plan";
 
 export type TrainingWeek = {
   id: string;
@@ -22,7 +23,12 @@ export const sessionTypes = {
   other: "Other",
 };
 export type SessionType = keyof typeof sessionTypes;
-export type PlanEdit = { type: SessionType; distance: string; pace: string };
+export type PlanEdit = {
+  type: SessionType;
+  distance: string;
+  pace: string;
+  blocks?: WorkoutBlock[];
+};
 export type WorkoutLap = {
   metres: number;
   seconds: number;
@@ -119,7 +125,8 @@ export function withEdit(
     high = Math.max(a, b);
   return {
     ...session,
-    title: labelType(edit.type),
+    title:
+      edit.type === session.sessionType ? session.title : labelType(edit.type),
     sessionType: edit.type,
     isRestDay: edit.type === "rest",
     isKeySession: [
@@ -133,7 +140,9 @@ export function withEdit(
     distance: edit.distance
       ? { minimumKm: low, maximumKm: high, display: edit.distance + " km" }
       : { minimumKm: null, maximumKm: null, display: "" },
-    targetPaceText: edit.pace || null,
+    targetPaceText:
+      edit.pace ||
+      (paceBand(session.targetPaceText) ? null : session.targetPaceText),
   };
 }
 

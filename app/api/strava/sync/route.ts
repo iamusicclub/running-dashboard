@@ -1,6 +1,13 @@
 import { NextRequest } from "next/server";
 import type { StravaRun, StravaSplit } from "../../../../lib/strava-activity";
 import {
+  assessStravaRun,
+  AssessmentBusyError,
+  assessmentKeyForAthlete,
+} from "../../../../lib/strava-assessment";
+import { streamKeys } from "../../../../lib/strava-telemetry";
+import { checkedPlan, type AssessmentPlan } from "../../../../lib/workout-plan";
+import {
   acceptsLocalRequest,
   forgetSession,
   privateJson,
@@ -29,7 +36,11 @@ type Split = {
   average_heartrate?: number;
   elevation_difference?: number;
 };
-type DetailedActivity = Activity & { splits_metric?: Split[] };
+type DetailedActivity = Activity & {
+  athlete?: { id?: number };
+  splits_metric?: Split[];
+  laps?: Record<string, unknown>[];
+};
 
 const isRun = (activity: Activity) =>
   ["Run", "TrailRun", "VirtualRun"].includes(activity.sport_type);
@@ -53,6 +64,18 @@ async function getStrava<T>(path: string, accessToken: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+async function getOptionalStrava<T>(
+  path: string,
+  accessToken: string,
+  fallback: T,
+) {
+  try {
+    return await getStrava<T>(path, accessToken);
+  } catch {
+    return fallback;
+  }
+}
+
 export async function GET(request: NextRequest) {
   const token = await readSession(request);
   return privateJson({ connected: token !== null });
@@ -68,6 +91,27 @@ export async function POST(request: NextRequest) {
   const activityId = request.nextUrl.searchParams.get("activity");
   if (activityId !== null && !/^\d{1,18}$/.test(activityId))
     return privateJson({ error: "Invalid activity." }, 400);
+
+  const wantsAssessment =
+    request.nextUrl.searchParams.get("assessment") === "1";
+  let plan: AssessmentPlan | null = null;
+  if (wantsAssessment) {
+    if (!activityId)
+      return privateJson({ error: "Select a run to assess." }, 400);
+    try {
+      const body = await request.text();
+      if (body.length > 12000) throw new Error();
+      plan = checkedPlan(JSON.parse(body).plan);
+    } catch {
+      return privateJson(
+        {
+          error:
+            "The planned splits could not be read. Review the session plan.",
+        },
+        400,
+      );
+    }
+  }
 
   let token = stored;
   try {
@@ -89,7 +133,68 @@ export async function POST(request: NextRequest) {
           elevationChange: split.elevation_difference ?? null,
         }),
       );
-      response = privateJson({ run: asRun(detail), splits });
+      const key = assessmentKeyForAthlete(detail.athlete?.id);
+      if (!wantsAssessment) {
+        response = privateJson({
+          run: asRun(detail),
+          splits,
+          canAssess: key !== null,
+        });
+      } else if (!key) {
+        response = privateJson(
+          { error: "AI assessment is unavailable for this account." },
+          403,
+        );
+      } else if (!(detail.distance > 0 && detail.moving_time > 0)) {
+        response = privateJson(
+          { error: "This activity needs recorded distance and moving time." },
+          422,
+        );
+      } else {
+        const [streams, laps, zones] = await Promise.all([
+          getOptionalStrava<unknown>(
+            `activities/${activityId}/streams?keys=${streamKeys}&key_by_type=true`,
+            token.access_token,
+            null,
+          ),
+          detail.laps?.length
+            ? Promise.resolve(detail.laps)
+            : getOptionalStrava<Record<string, unknown>[]>(
+                `activities/${activityId}/laps`,
+                token.access_token,
+                [],
+              ),
+          getOptionalStrava<unknown>(
+            `activities/${activityId}/zones`,
+            token.access_token,
+            null,
+          ),
+        ]);
+        try {
+          const assessment = await assessStravaRun(
+            key,
+            asRun(detail),
+            splits,
+            { detail, streams, laps, zones },
+            plan,
+          );
+          response = privateJson({ assessment });
+        } catch (error) {
+          response =
+            error instanceof AssessmentBusyError
+              ? privateJson(
+                  { error: "AI assessments are busy. Try again later." },
+                  429,
+                )
+              : privateJson(
+                  {
+                    error:
+                      "The AI assessment could not be generated. You can retry.",
+                  },
+                  502,
+                );
+        }
+      }
     } else {
       const activities = await getStrava<Activity[]>(
         "athlete/activities?per_page=50",

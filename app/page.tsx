@@ -2,6 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import JournalChart from "./components/JournalChart";
+import StravaRunAssessment from "./components/StravaRunAssessment";
+import WorkoutSplitEditor, {
+  blockDraft,
+  parseBlock,
+  type BlockDraft,
+} from "./components/WorkoutSplitEditor";
+import {
+  blockKinds,
+  checkedPlan,
+  describeTarget,
+  type WorkoutBlock,
+} from "../lib/workout-plan";
 import {
   assessTrend,
   assessWorkout,
@@ -56,7 +68,27 @@ const displays = {
   heart: (value: number) => Math.round(value) + " bpm",
   elevation: (value: number) => Math.round(value) + " m",
 };
-type StravaDetail = { run: StravaRun; splits: StravaSplit[] };
+type StravaDetail = {
+  run: StravaRun;
+  splits: StravaSplit[];
+  canAssess: boolean;
+};
+type PlanDraft = Omit<PlanEdit, "blocks"> & { blocks: BlockDraft[] };
+
+function plannedBlocksLabel(blocks: WorkoutBlock[]) {
+  return blocks
+    .map((block) => {
+      const pace = block.target.pace?.map(paceText);
+      const target = pace
+        ? ` at ${pace[0] === pace[1] ? pace[0] : pace.join("–")}/km`
+        : "";
+      const recovery = block.recovery
+        ? `, ${describeTarget(block.recovery)} recovery`
+        : "";
+      return `${blockKinds[block.kind]} ${block.repeats > 1 ? `${block.repeats} × ` : ""}${describeTarget(block.target)}${target}${recovery}`;
+    })
+    .join(" · ");
+}
 
 function Controls({
   label,
@@ -223,6 +255,18 @@ export default function HomePage() {
   const [stravaRuns, setStravaRuns] = useState<StravaRun[]>([]);
   const [stravaId, setStravaId] = useState("");
   const [stravaDetail, setStravaDetail] = useState<StravaDetail>();
+  const [stravaAssessments, setStravaAssessments] = useState<
+    Record<string, Assessment>
+  >({});
+  const [planForRun, setPlanForRun] = useState<Record<number, string>>({});
+  const saveAssessment = useCallback((key: string, result: Assessment) => {
+    setStravaAssessments((previous) =>
+      Object.fromEntries([
+        ...Object.entries(previous).slice(-39),
+        [key, result],
+      ]),
+    );
+  }, []);
   const [syncStatus, setSyncStatus] = useState("");
   const [stravaError, setStravaError] = useState("");
   const [importStatus, setImportStatus] = useState("");
@@ -232,7 +276,7 @@ export default function HomePage() {
   const [range, setRange] = useState(6);
   const editor = useRef<HTMLDialogElement>(null);
   const [editRows, setEditRows] = useState<MatchablePlannedSession[]>([]);
-  const [draft, setDraft] = useState<Record<string, PlanEdit>>({});
+  const [draft, setDraft] = useState<Record<string, PlanDraft>>({});
   const [editError, setEditError] = useState("");
   const syncRequest = useRef<AbortController | null>(null);
   const detailRequest = useRef<AbortController | null>(null);
@@ -314,6 +358,7 @@ export default function HomePage() {
       if (error instanceof DataError && error.status === 401) {
         setConnected(false);
         setStravaRuns([]);
+        setStravaAssessments({});
         setStravaDetail(undefined);
       }
       setStravaError(statusMessage(error));
@@ -354,6 +399,7 @@ export default function HomePage() {
         if (error instanceof DataError && error.status === 401) {
           setConnected(false);
           setStravaRuns([]);
+          setStravaAssessments({});
         }
         if (error instanceof DataError && error.status === 404) {
           const remaining = stravaRuns.filter(
@@ -375,6 +421,8 @@ export default function HomePage() {
       setConnected(false);
       setStravaRuns([]);
       setStravaId("");
+      setStravaAssessments({});
+      setPlanForRun({});
       setStravaDetail(undefined);
       setSyncStatus("");
       setStravaError("");
@@ -428,6 +476,42 @@ export default function HomePage() {
     stravaRuns.find((run) => String(run.id) === stravaId) ?? stravaRuns[0];
   const detail =
     viewedRun?.id === stravaDetail?.run.id ? stravaDetail : undefined;
+  const runWeek = viewedRun
+    ? weeks.find(
+        (week) =>
+          week.weekStartingDate <= viewedRun.date &&
+          week.weekEndingDate >= viewedRun.date,
+      )
+    : undefined;
+  const comparisonSessions = (runWeek?.sessions ?? [])
+    .map((session) => withEdit(session, edits[session.id]))
+    .filter(
+      (session) =>
+        !session.isRestDay && session.sessionType !== "cross-training",
+    );
+  const selectedPlanId = viewedRun
+    ? (planForRun[viewedRun.id] ??
+      comparisonSessions.find(
+        (session) => session.plannedDate === viewedRun.date,
+      )?.id ??
+      "")
+    : "";
+  const chosenPlan = comparisonSessions.find(
+    (session) => session.id === selectedPlanId,
+  );
+  const chosenBlocks = chosenPlan ? (edits[chosenPlan.id]?.blocks ?? []) : [];
+  const assessmentBody = JSON.stringify({
+    plan: chosenPlan
+      ? {
+          type: localType(chosenPlan.sessionType),
+          pace: paceBand(chosenPlan.targetPaceText),
+          blocks: chosenBlocks,
+        }
+      : null,
+  });
+  const assessmentCacheKey = viewedRun
+    ? `${viewedRun.id}:${assessmentBody}`
+    : "";
   const workoutWeek = imported
     ? weeks.find(
         (week) =>
@@ -452,6 +536,7 @@ export default function HomePage() {
           {
             type: localType(session.sessionType),
             distance: editableDistance(session),
+            blocks: (edits[session.id]?.blocks ?? []).map(blockDraft),
             pace:
               paceBand(session.targetPaceText)
                 ?.map(paceText)
@@ -496,14 +581,26 @@ export default function HomePage() {
       }
       const oldBand = paceBand(original.targetPaceText);
       const newBand = paceBand(pace);
+      let blocks: WorkoutBlock[];
+      try {
+        blocks = checkedPlan({
+          type: value.type,
+          pace: newBand,
+          blocks: value.blocks.map(parseBlock),
+        })!.blocks;
+      } catch (error) {
+        setEditError(`${session.dayName}: ${statusMessage(error)}`);
+        return;
+      }
       if (
+        blocks.length === 0 &&
         value.type === original.sessionType &&
         distance === editableDistance(original) &&
         JSON.stringify(oldBand) === JSON.stringify(newBand)
       ) {
         delete updated[session.id];
       } else {
-        updated[session.id] = { type: value.type, distance, pace };
+        updated[session.id] = { type: value.type, distance, pace, blocks };
       }
     }
     try {
@@ -668,7 +765,7 @@ export default function HomePage() {
                 >
                   {weeks.map((item, index) => (
                     <option key={item.id} value={index}>
-                      Week ending {shortDate(item.weekEndingDate)}
+                      Week ending {fullDate(item.weekEndingDate)}
                     </option>
                   ))}
                 </select>
@@ -719,6 +816,7 @@ export default function HomePage() {
                       const match = matched.find(
                         (item) => item.sessionId === session.id,
                       );
+                      const blocks = edits[session.id]?.blocks ?? [];
                       const status = session.isRestDay
                         ? "Rest"
                         : session.plannedDate > today
@@ -731,6 +829,11 @@ export default function HomePage() {
                           <td>{session.dayName.slice(0, 3)}</td>
                           <th scope="row" title={session.rawText}>
                             {session.title}
+                            {blocks.length > 0 && (
+                              <div className="run-meta">
+                                {plannedBlocksLabel(blocks)}
+                              </div>
+                            )}
                           </th>
                           <td>{session.distance.display || "—"}</td>
                           <td>{planPace(session)}</td>
@@ -820,6 +923,35 @@ export default function HomePage() {
                         </select>
                         <h3 className="run-heading">{viewedRun.name}</h3>
                         <p className="run-meta">{fullDate(viewedRun.date)}</p>
+                        {detail?.canAssess && comparisonSessions.length > 0 && (
+                          <div className="run-plan-picker">
+                            <label htmlFor="run-plan">Compare with plan</label>
+                            <select
+                              id="run-plan"
+                              value={chosenPlan?.id ?? ""}
+                              onChange={(event) => {
+                                const value = event.target.value;
+                                setPlanForRun((previous) => ({
+                                  ...previous,
+                                  [viewedRun.id]: value,
+                                }));
+                              }}
+                            >
+                              <option value="">No planned session</option>
+                              {comparisonSessions.map((session) => (
+                                <option key={session.id} value={session.id}>
+                                  {session.dayName.slice(0, 3)} ·{" "}
+                                  {session.title}
+                                </option>
+                              ))}
+                            </select>
+                            {chosenBlocks.length > 0 && (
+                              <p className="run-meta">
+                                {plannedBlocksLabel(chosenBlocks)}
+                              </p>
+                            )}
+                          </div>
+                        )}
                         <Metrics
                           metres={viewedRun.distanceMeters}
                           seconds={viewedRun.movingSeconds}
@@ -847,33 +979,43 @@ export default function HomePage() {
                           </p>
                         )}
                       </div>
-                      <aside
-                        className="narrative"
-                        aria-label="Strava activity details"
-                      >
-                        <p className="label">Activity details</p>
-                        <h3>{viewedRun.name}</h3>
-                        <p>
-                          {viewedRun.averageHeartRate === null
-                            ? "No average heart rate recorded."
-                            : `Average heart rate ${Math.round(viewedRun.averageHeartRate)} bpm.`}
-                          {viewedRun.ascentMetres === null
-                            ? ""
-                            : ` Total elevation gain ${Math.round(viewedRun.ascentMetres)} m.`}
-                        </p>
-                        <p>
-                          Import a workout directly from your watch to compare
-                          it with your plan and get a training assessment.
-                        </p>
-                        <p>
-                          <a
-                            className="action"
-                            href={`https://www.strava.com/activities/${viewedRun.id}`}
-                          >
-                            View activity on Strava
-                          </a>
-                        </p>
-                      </aside>
+                      {detail?.canAssess && planLoaded ? (
+                        <StravaRunAssessment
+                          key={assessmentCacheKey}
+                          activityId={viewedRun.id}
+                          planBody={assessmentBody}
+                          assessment={stravaAssessments[assessmentCacheKey]}
+                          onResult={saveAssessment}
+                        />
+                      ) : (
+                        <aside
+                          className="narrative"
+                          aria-label="Strava activity details"
+                        >
+                          <p className="label">Activity details</p>
+                          <h3>{viewedRun.name}</h3>
+                          <p>
+                            {viewedRun.averageHeartRate === null
+                              ? "No average heart rate recorded."
+                              : `Average heart rate ${Math.round(viewedRun.averageHeartRate)} bpm.`}
+                            {viewedRun.ascentMetres === null
+                              ? ""
+                              : ` Total elevation gain ${Math.round(viewedRun.ascentMetres)} m.`}
+                          </p>
+                          <p>
+                            Import a workout directly from your watch to compare
+                            it with your plan and get a training assessment.
+                          </p>
+                          <p>
+                            <a
+                              className="action"
+                              href={`https://www.strava.com/activities/${viewedRun.id}`}
+                            >
+                              View activity on Strava
+                            </a>
+                          </p>
+                        </aside>
+                      )}
                     </div>
                   ) : (
                     <p className="empty-chart">
@@ -1067,48 +1209,60 @@ export default function HomePage() {
           {editRows.map((session) => {
             const value = draft[session.id];
             if (!value) return null;
-            function change(key: keyof PlanEdit, text: string) {
+            function change(
+              key: keyof PlanDraft,
+              text: PlanDraft[keyof PlanDraft],
+            ) {
               setDraft((previous) => ({
                 ...previous,
                 [session.id]: { ...previous[session.id], [key]: text },
               }));
             }
             return (
-              <div className="edit-row" key={session.id}>
-                <strong>{session.dayName.slice(0, 3)}</strong>
-                <label>
-                  Session type
-                  <select
-                    value={value.type}
-                    onChange={(event) => change("type", event.target.value)}
-                    aria-label={`${session.dayName} session type`}
-                  >
-                    {Object.entries(sessionTypes).map(([key, text]) => (
-                      <option value={key} key={key}>
-                        {text}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Distance km
-                  <input
-                    inputMode="text"
-                    maxLength={15}
-                    value={value.distance}
-                    aria-label={`${session.dayName} distance`}
-                    onChange={(event) => change("distance", event.target.value)}
-                  />
-                </label>
-                <label>
-                  Pace /km
-                  <input
-                    maxLength={15}
-                    value={value.pace}
-                    aria-label={`${session.dayName} pace`}
-                    onChange={(event) => change("pace", event.target.value)}
-                  />
-                </label>
+              <div className="edit-session" key={session.id}>
+                <div className="edit-row">
+                  <strong>{session.dayName.slice(0, 3)}</strong>
+                  <label>
+                    Session type
+                    <select
+                      value={value.type}
+                      onChange={(event) => change("type", event.target.value)}
+                      aria-label={`${session.dayName} session type`}
+                    >
+                      {Object.entries(sessionTypes).map(([key, text]) => (
+                        <option value={key} key={key}>
+                          {text}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Distance km
+                    <input
+                      inputMode="text"
+                      maxLength={15}
+                      value={value.distance}
+                      aria-label={`${session.dayName} distance`}
+                      onChange={(event) =>
+                        change("distance", event.target.value)
+                      }
+                    />
+                  </label>
+                  <label>
+                    Pace /km
+                    <input
+                      maxLength={15}
+                      value={value.pace}
+                      aria-label={`${session.dayName} pace`}
+                      onChange={(event) => change("pace", event.target.value)}
+                    />
+                  </label>
+                </div>
+                <WorkoutSplitEditor
+                  day={session.dayName}
+                  blocks={value.blocks}
+                  onChange={(blocks) => change("blocks", blocks)}
+                />
               </div>
             );
           })}
