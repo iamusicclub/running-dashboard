@@ -13,7 +13,7 @@ Use Node.js 22 or later. Install the dependencies with `npm install`, then run `
 
 ## Planned splits
 
-Select a session in the weekly planner and expand its **planned splits**. Add blocks in running order. For example, use a 2 km warm-up, a work block of 5 repeats of 1,000 m at 4:05–4:15/km with 90 seconds between repeats, and a 2 km cool-down. Set a block by metres or seconds. A recovery after the last repeat is optional. In the Strava activity view the run date selects the default session, with a selector for a different session from that week.
+Select a session in the weekly planner and expand its **planned splits**. Add blocks in running order. For example, use a 2 km warm-up, a work block of 5 repeats of 1,000 m at 4:05–4:15/km with 90 seconds between repeats, and a 2 km cool-down. Set a block by metres or enter a duration such as `15:00`, `15 min` or `75s`. A recovery after the last repeat is optional. In the Strava activity view the run date selects the default session, with a selector for a different session from that week.
 
 ## Strava AI assessments
 
