@@ -38,7 +38,8 @@ dd {
 }
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -52,6 +53,7 @@ a {
 button:focus-visible,
 select:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
 a:focus-visible,
 canvas:focus-visible {
   outline: 2px solid var(--accent);
@@ -162,17 +164,6 @@ h2 {
   background: var(--accent);
   color: #fff;
   padding: 6px 13px;
-}
-.plan-summary {
-  min-height: 38px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.plan-summary p {
-  font-size: 0.8rem;
-  color: var(--muted);
 }
 .analysis-grid {
   display: grid;
@@ -329,23 +320,22 @@ dialog::backdrop {
 }
 .edit-row {
   display: grid;
-  grid-template-columns: 37px minmax(95px, 1.2fr) minmax(57px, 0.55fr) minmax(
-      80px,
-      1fr
-    );
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.8fr) minmax(0, 1fr);
   align-items: center;
   gap: 7px;
   padding: 7px 0;
   border-top: 1px solid var(--line);
 }
-.edit-row label {
+.edit-row label,
+.text-field {
   display: grid;
   gap: 2px;
   color: var(--muted);
   font-size: 0.68rem;
 }
 .edit-row input,
-.edit-row select {
+.edit-row select,
+textarea {
   width: 100%;
   min-width: 0;
   padding: 6px;
@@ -397,10 +387,6 @@ dialog::backdrop {
   :root {
     --pad: 12px;
   }
-  .edit-row {
-    grid-template-columns: 27px 1fr 54px 74px;
-    gap: 4px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -431,9 +417,6 @@ select {
 }
 .section-rule {
   border-top: 1px solid #aeb4be;
-}
-.plan-summary strong {
-  color: var(--ink);
 }
 .plan-table {
   width: 100%;
@@ -553,9 +536,6 @@ select {
     gap: 7px;
     max-width: 58%;
   }
-  .section-head .inline-actions select {
-    max-width: 62%;
-  }
   .plan-table {
     font-size: 0.72rem;
   }
@@ -567,13 +547,13 @@ select {
     width: 10%;
   }
   .plan-table thead th:nth-child(2) {
-    width: 29%;
+    width: 37%;
   }
   .plan-table thead th:nth-child(3) {
     width: 15%;
   }
   .plan-table thead th:nth-child(4) {
-    width: 25%;
+    width: 20%;
   }
   .plan-table thead th {
     font-size: 0.55rem;
@@ -649,4 +629,121 @@ select {
 .run-plan-picker select {
   margin-left: 7px;
   max-width: 70%;
+}
+
+.plan-session {
+  display: block;
+  width: 100%;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.plan-session:hover,
+.plan-session:focus-visible {
+  color: var(--accent);
+}
+.plan-session .run-meta {
+  display: block;
+  margin-top: 3px;
+  font-weight: 400;
+}
+.session-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.text-field {
+  margin: 0 0 10px;
+}
+textarea {
+  resize: vertical;
+  line-height: 1.5;
+  padding: 9px;
+}
+.weekly-volume {
+  margin-top: 18px;
+}
+.weekly-volume-head,
+.weekly-volume-foot,
+.run-notes-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.weekly-volume-head h3,
+.run-notes-head h4 {
+  font-size: 0.86rem;
+  margin: 0;
+}
+.weekly-volume-head .run-meta:last-child {
+  text-align: right;
+}
+.volume-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 8px 0 5px;
+}
+.volume-days button {
+  display: grid;
+  gap: 4px;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+.volume-days button[aria-pressed="true"] {
+  color: var(--accent);
+  box-shadow: inset 0 -1px var(--accent);
+}
+.volume-bars {
+  height: 56px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  border-bottom: 1px solid var(--line);
+}
+.volume-bars span {
+  width: min(23%, 17px);
+}
+.volume-planned {
+  background: #bac8e4;
+}
+.volume-actual {
+  background: var(--accent);
+}
+.volume-legend {
+  display: flex;
+  gap: 8px;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+.volume-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 3px;
+  background: #bac8e4;
+}
+.volume-legend span:last-child::before {
+  background: var(--accent);
+}
+.weekly-volume-foot > p:last-child {
+  text-align: right;
+}
+.run-notes {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+}
+.run-notes form,
+.run-notes > .session-description {
+  margin-top: 7px;
+}
+.run-notes > .session-description {
+  font-size: 0.82rem;
+  line-height: 1.5;
 }

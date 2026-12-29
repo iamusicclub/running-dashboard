@@ -29,6 +29,7 @@ export type PlanEdit = {
   distance: string;
   pace: string;
   blocks?: WorkoutBlock[];
+  description?: string;
 };
 export type Metric = "pace" | "heart" | "elevation";
 export type Trend = "speed" | "aerobic" | "distance";
@@ -99,6 +100,13 @@ export const labelType = (type: string) =>
 export const sessionDistance = (session: MatchablePlannedSession) =>
   session.distance.maximumKm ?? session.distance.minimumKm;
 
+export function editableDistance(session: MatchablePlannedSession) {
+  const { minimumKm: minimum, maximumKm: maximum } = session.distance;
+  if (minimum !== null && maximum !== null && minimum !== maximum)
+    return `${minimum}–${maximum}`;
+  return String(minimum ?? maximum ?? "");
+}
+
 export function withEdit(
   session: MatchablePlannedSession,
   edit?: PlanEdit,
@@ -113,8 +121,10 @@ export function withEdit(
     high = Math.max(a, b);
   return {
     ...session,
+    rawText: edit.description ?? session.rawText,
     title:
-      edit.type === session.sessionType ? session.title : labelType(edit.type),
+      edit.description?.trim().split("\n", 1)[0] ??
+      (edit.type === session.sessionType ? session.title : labelType(edit.type)),
     sessionType: edit.type,
     isRestDay: edit.type === "rest",
     isKeySession: [
@@ -125,9 +135,12 @@ export function withEdit(
       "long-run",
       "race",
     ].includes(edit.type),
-    distance: edit.distance
-      ? { minimumKm: low, maximumKm: high, display: edit.distance + " km" }
-      : { minimumKm: null, maximumKm: null, display: "" },
+    distance:
+      edit.distance === editableDistance(session)
+        ? session.distance
+        : edit.distance
+          ? { minimumKm: low, maximumKm: high, display: edit.distance + " km" }
+          : { minimumKm: null, maximumKm: null, display: "" },
     targetPaceText:
       edit.pace ||
       (paceBand(session.targetPaceText) ? null : session.targetPaceText),
