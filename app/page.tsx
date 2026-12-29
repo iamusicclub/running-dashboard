@@ -786,9 +786,7 @@ export default function HomePage() {
                   today={today}
                   sessions={sessions}
                   runs={stravaRuns}
-                  completedSessions={matched
-                    .filter((match) => match.status === "completed")
-                    .map((match) => match.sessionId)}
+                  matches={matched}
                   hasHistory={weekHasHistory}
                   historyMessage={connected
                     ? historyLoaded

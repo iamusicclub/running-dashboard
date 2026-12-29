@@ -679,60 +679,80 @@ textarea {
 .weekly-volume-head .run-meta:last-child {
   text-align: right;
 }
-.volume-days {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  margin: 8px 0 5px;
-}
-.volume-days button {
-  display: grid;
-  gap: 4px;
-  padding: 3px 0;
-  border: 0;
-  background: transparent;
+.volume-scale {
+  display: flex;
+  justify-content: space-between;
+  margin: 9px 0 4px;
   color: var(--muted);
   font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
 }
-.volume-days button[aria-pressed="true"] {
-  color: var(--accent);
-  box-shadow: inset 0 -1px var(--accent);
-}
-.volume-bars {
-  height: 56px;
+.volume-track {
+  position: relative;
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 3px;
-  border-bottom: 1px solid var(--line);
+  gap: 2px;
+  height: 34px;
 }
-.volume-bars span {
-  width: min(23%, 17px);
+.volume-track::after {
+  position: absolute;
+  inset: -3px 0 -3px auto;
+  width: 2px;
+  background: var(--ink);
+  content: "";
+  pointer-events: none;
 }
-.volume-planned {
-  background: #bac8e4;
+.volume-segment {
+  container-type: inline-size;
+  flex: 0 1 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: var(--line);
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
 }
-.volume-actual {
-  background: var(--accent);
+.volume-segment.done {
+  background: var(--positive);
+  color: white;
+}
+.volume-segment[aria-pressed="true"] {
+  box-shadow: inset 0 -3px currentColor;
+}
+.volume-segment:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+@container (max-width: 33px) {
+  .volume-segment span {
+    display: none;
+  }
+}
+.weekly-volume-foot {
+  margin: 7px 0 4px;
 }
 .volume-legend {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   font-size: 0.68rem;
   color: var(--muted);
 }
 .volume-legend span::before {
   content: "";
   display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 3px;
-  background: #bac8e4;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  background: var(--positive);
 }
 .volume-legend span:last-child::before {
-  background: var(--accent);
+  background: var(--line);
 }
 .weekly-volume-foot > p:last-child {
   text-align: right;
+}
+.volume-detail strong {
+  color: var(--ink);
 }
 .run-notes {
   grid-column: 1 / -1;
