@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { formatNumber, sessionDistance, shiftDay } from "../../lib/journal";
-import type { MatchablePlannedSession } from "../../lib/session-matching";
+import type {
+  MatchablePlannedSession,
+  SessionMatchResult,
+} from "../../lib/session-matching";
 import type { StravaRun } from "../../lib/strava-activity";
 
-const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const km = (value: number) => formatNumber(value) + " km";
 
 export default function WeeklyVolume({
@@ -13,7 +15,7 @@ export default function WeeklyVolume({
   today,
   sessions,
   runs,
-  completedSessions,
+  matches,
   hasHistory,
   historyMessage,
 }: {
@@ -21,99 +23,134 @@ export default function WeeklyVolume({
   today: string;
   sessions: MatchablePlannedSession[];
   runs: StravaRun[];
-  completedSessions: string[];
+  matches: SessionMatchResult[];
   hasHistory: boolean;
   historyMessage: string;
 }) {
-  const [selection, setSelection] = useState<number | null>(null);
-  const planned = sessions.filter(
-    (session) => !session.isRestDay && session.sessionType !== "cross-training",
-  );
-  const actualByDate = new Map<string, number>();
-  for (const run of runs) {
-    actualByDate.set(run.date, (actualByDate.get(run.date) ?? 0) + run.distanceMeters);
-  }
-  const days = weekdays.map((day, index) => {
-    const date = shiftDay(weekStart, index);
-    const plan = planned.filter((session) => session.plannedDate === date);
-    return {
-      day,
-      plannedKm: plan.reduce((sum, session) => sum + (sessionDistance(session) ?? 0), 0),
-      actualKm: hasHistory && date <= today ? (actualByDate.get(date) ?? 0) / 1000 : null,
-      hasUnspecified: plan.some((session) => sessionDistance(session) === null),
-      isFuture: date > today,
-    };
-  });
-  const selected = selection ?? Math.max(0, days.findLastIndex((day) => !day.isFuture));
-  const day = days[selected];
-  const plannedKm = days.reduce((sum, item) => sum + item.plannedKm, 0);
-  const actualKm = days.reduce((sum, item) => sum + (item.actualKm ?? 0), 0);
+  const [selection, setSelection] = useState<string | null>(null);
   const actualAvailable = hasHistory && weekStart <= today;
-  const upper = Math.max(1, ...days.map((item) => Math.max(item.plannedKm, item.actualKm ?? 0)));
-  const completed = planned.filter((session) => completedSessions.includes(session.id)).length;
-  const plannedLabel = (item: typeof day) => item.hasUnspecified && !item.plannedKm
-    ? "distance unspecified"
-    : km(item.plannedKm);
-  const actualLabel = (item: typeof day) => item.actualKm === null
-    ? "unavailable"
-    : km(item.actualKm);
+  const weekEnd = shiftDay(weekStart, 6);
+  const actualKm = runs.reduce(
+    (sum, run) =>
+      run.date >= weekStart && run.date <= weekEnd && run.date <= today
+        ? sum + run.distanceMeters / 1000
+        : sum,
+    0,
+  );
+  const matchBySession = new Map(matches.map((match) => [match.sessionId, match]));
+  const planned = sessions
+    .filter(
+      (session) => !session.isRestDay && session.sessionType !== "cross-training",
+    )
+    .map((session) => {
+      const match = actualAvailable ? matchBySession.get(session.id) : undefined;
+      const done = match?.status === "completed";
+      const status = done
+        ? "Completed"
+        : session.plannedDate > today
+          ? "Planned"
+          : !actualAvailable
+            ? "Completion unavailable"
+            : match?.matchedRunIds.length
+              ? match.statusLabel
+              : "Unmatched";
+      return {
+        session,
+        target: sessionDistance(session) ?? 0,
+        shortDay: session.dayName.slice(0, 3),
+        actual: match?.matchedRunIds.length ? match.completedDistanceKm : null,
+        done,
+        status,
+      };
+    });
+  const segments = planned.filter((item) => item.target > 0);
+  const target = segments.reduce((sum, item) => sum + item.target, 0);
+  const completed = planned.filter((item) => item.done).length;
+  const selected =
+    segments.find((item) => item.session.id === selection) ??
+    segments.findLast((item) => item.session.plannedDate <= today) ??
+    segments[0];
+  const usesUpperTarget = segments.some(({ session }) => {
+    const { minimumKm, maximumKm } = session.distance;
+    return minimumKm !== null && maximumKm !== null && minimumKm !== maximumKm;
+  });
+  const sessionCount = planned.length === 1 ? "session" : "sessions";
 
   return (
     <section className="weekly-volume" aria-labelledby="weekly-volume-title">
       <div className="weekly-volume-head">
-        <div>
-          <h3 id="weekly-volume-title">Weekly mileage</h3>
-          <p className="run-meta">
-            {plannedKm ? km(plannedKm) : "No distance"} planned
-            {actualAvailable ? " · " + km(actualKm) + " run" : ""}
-          </p>
-        </div>
+        <h3 id="weekly-volume-title">Weekly mileage</h3>
         <p className="run-meta">
           {actualAvailable ? completed + " of " : ""}
-          {planned.length} planned {planned.length === 1 ? "session" : "sessions"}
+          {planned.length} planned {sessionCount}
           {actualAvailable ? " completed" : ""}
         </p>
       </div>
-      <div className="volume-days" aria-label="Daily planned and actual mileage">
-        {days.map((item, index) => (
-          <button
-            type="button"
-            key={item.day}
-            aria-pressed={selected === index}
-            aria-label={item.day + ", planned " + plannedLabel(item) + ", actual " + actualLabel(item)}
-            onClick={() => setSelection(index)}
-          >
-            <span className="volume-bars" aria-hidden="true">
-              <span className="volume-planned" style={{ height: (item.plannedKm / upper) * 100 + "%" }} />
-              <span className="volume-actual" style={{ height: ((item.actualKm ?? 0) / upper) * 100 + "%" }} />
-            </span>
-            <span>{item.day}</span>
-          </button>
-        ))}
-      </div>
-      <div className="weekly-volume-foot">
-        <p className="volume-legend"><span>Planned</span><span>Actual</span></p>
-        <p className="run-meta" aria-live="polite">
-          {day.day} · {plannedLabel(day)} planned
-          {day.actualKm === null ? "" : " · " + km(day.actualKm) + " run"}
+      {selected ? (
+        <>
+          <div className="volume-scale">
+            <span>0 km</span>
+            <span><strong>{km(target)}</strong> target · 100%</span>
+          </div>
+          <div className="volume-track" role="group" aria-label="Planned runs by distance">
+            {segments.map((item) => {
+              const label = [
+                item.session.dayName,
+                item.session.title,
+                km(item.target) + " planned",
+                item.status,
+              ].join(", ");
+              return (
+                <button
+                  key={item.session.id}
+                  className={item.done ? "volume-segment done" : "volume-segment"}
+                  type="button"
+                  style={{ flexGrow: item.target }}
+                  aria-pressed={item.session.id === selected.session.id}
+                  aria-label={label}
+                  title={label}
+                  onClick={() => setSelection(item.session.id)}
+                >
+                  <span aria-hidden="true">{item.shortDay}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="weekly-volume-foot">
+            <p className="volume-legend">
+              <span>Completed</span>
+              <span>Remaining</span>
+            </p>
+            {actualAvailable && (
+              <p className="run-meta"><strong>{km(actualKm)}</strong> run on Strava</p>
+            )}
+          </div>
+          <p className="run-meta volume-detail" aria-live="polite">
+            <strong>{selected.shortDay} · {selected.session.title}</strong>
+            {" · "}{km(selected.target)} planned
+            {selected.actual === null ? "" : " · " + km(selected.actual) + " run"}
+            {" · "}{selected.status}
+          </p>
+        </>
+      ) : (
+        <p className="run-meta">
+          No distance targets for this week.
+          {actualAvailable ? " " + km(actualKm) + " run on Strava." : ""}
         </p>
-      </div>
-      <p className="run-meta">
-        {!hasHistory && weekStart <= today
-          ? historyMessage
-          : weekStart > today
-            ? "This week has yet to start."
+      )}
+      {(!actualAvailable || (segments.length > 0 && segments.length < planned.length) || usesUpperTarget) && (
+        <p className="run-meta">
+          {!actualAvailable
+            ? weekStart > today
+              ? "This week has yet to start."
+              : historyMessage
             : ""}
-        {days.some((item) => item.hasUnspecified)
-          ? " Sessions without a distance target count towards session completion."
-          : ""}
-        {planned.some((session) =>
-          session.distance.minimumKm !== null &&
-          session.distance.maximumKm !== null &&
-          session.distance.minimumKm !== session.distance.maximumKm)
-          ? " Distance ranges use the upper target."
-          : ""}
-      </p>
+          {segments.length > 0 && segments.length < planned.length
+            ? " Sessions without a distance target count towards session completion only."
+            : ""}
+          {usesUpperTarget ? " Distance ranges use the upper target." : ""}
+        </p>
+      )}
     </section>
   );
 }
