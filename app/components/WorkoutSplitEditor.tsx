@@ -32,7 +32,11 @@ function targetDraft(target: SegmentTarget): TargetDraft {
       ? ""
       : paceText(fast) +
         (slow !== undefined && slow !== fast ? `–${paceText(slow)}` : "");
-  return { measure: target.measure, amount: String(target.amount), pace };
+  return {
+    measure: target.measure,
+    amount: target.measure === "seconds" ? paceText(target.amount) : String(target.amount),
+    pace,
+  };
 }
 
 export function blockDraft(block: WorkoutBlock): BlockDraft {
@@ -45,6 +49,19 @@ export function blockDraft(block: WorkoutBlock): BlockDraft {
   };
 }
 
+function parseDuration(amount: string): number {
+  const value = amount.trim();
+  const clock = value.match(/^(\d{1,3}):([0-5]\d)$/);
+  if (clock) return Number(clock[1]) * 60 + Number(clock[2]);
+
+  const quantity = value.match(/^(\d{1,5})\s*(m(?:in(?:ute)?s?)?|s(?:ec(?:ond)?s?)?)$/i);
+  if (quantity) {
+    const unit = quantity[2].toLowerCase();
+    return Number(quantity[1]) * (unit.startsWith("m") ? 60 : 1);
+  }
+  throw new Error("Enter a duration like 15:00, 15 min or 75s.");
+}
+
 function parseTarget(target: TargetDraft): SegmentTarget {
   const pace = target.pace.trim();
   const band = paceBand(pace);
@@ -54,7 +71,11 @@ function parseTarget(target: TargetDraft): SegmentTarget {
   ) {
     throw new Error("Use a split pace like 4:10 or 4:05–4:15 per km.");
   }
-  return { measure: target.measure, amount: Number(target.amount), pace: band };
+  return {
+    measure: target.measure,
+    amount: target.measure === "seconds" ? parseDuration(target.amount) : Number(target.amount),
+    pace: band,
+  };
 }
 
 export function parseBlock(block: BlockDraft): WorkoutBlock {
@@ -81,7 +102,7 @@ function TargetFields({
         <select
           value={target.measure}
           onChange={(event) =>
-            onChange({ ...target, measure: event.target.value as Measure })
+            onChange({ ...target, measure: event.target.value as Measure, amount: "" })
           }
         >
           <option value="metres">Distance</option>
@@ -89,10 +110,11 @@ function TargetFields({
         </select>
       </label>
       <label>
-        {target.measure === "metres" ? "Metres" : "Seconds"}
+        {target.measure === "metres" ? "Metres" : "Time (min:sec)"}
         <input
-          inputMode="numeric"
-          maxLength={6}
+          inputMode={target.measure === "metres" ? "numeric" : "text"}
+          maxLength={target.measure === "metres" ? 6 : 16}
+          placeholder={target.measure === "seconds" ? "15:00" : undefined}
           value={target.amount}
           onChange={(event) =>
             onChange({ ...target, amount: event.target.value })
