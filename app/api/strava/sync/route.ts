@@ -3,8 +3,10 @@ import type { StravaRun, StravaSplit } from "../../../../lib/strava-activity";
 import {
   assessStravaRun,
   AssessmentBusyError,
+  AssessmentProviderError,
   assessmentAccess,
 } from "../../../../lib/strava-assessment";
+import { checkedRunNote } from "../../../../lib/run-notes";
 import { streamKeys } from "../../../../lib/strava-telemetry";
 import { checkedPlan, type AssessmentPlan } from "../../../../lib/workout-plan";
 import {
@@ -22,6 +24,7 @@ export const dynamic = "force-dynamic";
 type Activity = {
   id: number;
   name: string;
+  start_date?: string;
   start_date_local: string;
   distance: number;
   moving_time: number;
@@ -80,7 +83,10 @@ async function getOptionalStrava<T>(
 
 async function listStravaRuns(accessToken: string) {
   const after = Math.floor(Date.now() / 1000) - 26 * 7 * 24 * 60 * 60;
-  const runs = new Map<number, StravaRun>();
+  const runs = new Map<number, Activity>();
+  const orderedRuns = () => [...runs.values()]
+    .sort((a, b) => (b.start_date ?? b.start_date_local).localeCompare(a.start_date ?? a.start_date_local) || b.id - a.id)
+    .map(asRun);
   // Continue through short pages, as Strava may filter them before returning them.
   for (let page = 1; page <= 8; page++) {
     const activities = await getStrava<Activity[]>(
@@ -88,12 +94,12 @@ async function listStravaRuns(accessToken: string) {
       accessToken,
     );
     if (activities.length === 0)
-      return { runs: [...runs.values()], historyTruncated: false };
+      return { runs: orderedRuns(), historyTruncated: false };
     for (const activity of activities) {
-      if (isRun(activity)) runs.set(activity.id, asRun(activity));
+      if (isRun(activity)) runs.set(activity.id, activity);
     }
   }
-  return { runs: [...runs.values()], historyTruncated: true };
+  return { runs: orderedRuns(), historyTruncated: true };
 }
 
 export async function GET(request: NextRequest) {
@@ -115,18 +121,21 @@ export async function POST(request: NextRequest) {
   const wantsAssessment =
     request.nextUrl.searchParams.get("assessment") === "1";
   let plan: AssessmentPlan | null = null;
+  let runnerNotes = "";
   if (wantsAssessment) {
     if (!activityId)
       return privateJson({ error: "Select a run to assess." }, 400);
     try {
       const body = await request.text();
-      if (body.length > 12000) throw new Error();
-      plan = checkedPlan(JSON.parse(body).plan);
+      if (body.length > 22000) throw new Error();
+      const data = JSON.parse(body);
+      plan = checkedPlan(data.plan);
+      runnerNotes = checkedRunNote(data.notes);
     } catch {
       return privateJson(
         {
           error:
-            "The planned splits could not be read. Review the session plan.",
+            "The planned splits or run notes could not be read. Review the session plan and notes.",
         },
         400,
       );
@@ -201,6 +210,7 @@ export async function POST(request: NextRequest) {
             splits,
             { detail, streams, laps, zones },
             plan,
+            runnerNotes,
           );
           response = privateJson({ assessment });
         } catch (error) {
@@ -212,8 +222,10 @@ export async function POST(request: NextRequest) {
                 )
               : privateJson(
                   {
-                    error:
-                      "The AI assessment could not be generated. You can retry.",
+                    error: error instanceof AssessmentProviderError
+                      ? error.message
+                      : "The AI assessment could not be generated. You can retry.",
+                    retryable: error instanceof AssessmentProviderError ? error.retryable : true,
                   },
                   502,
                 );

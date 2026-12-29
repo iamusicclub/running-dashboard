@@ -8,12 +8,12 @@ Use Node.js 22 or later. Install the dependencies with `npm install`, then run `
 
 ## Data sources
 
-- **Google Sheets.** The existing CSV reader supplies the weekly plan. Edits to session type, planned distance, target pace and split blocks are saved in the current browser. The plan matches sessions to Strava runs.
+- **Google Sheets.** The existing CSV reader supplies the weekly plan. Edits to the session description, type, planned distance, target pace and split blocks are saved in the current browser. The plan matches sessions to Strava runs.
 - **Strava.** Set `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` and `STRAVA_REDIRECT_URI` on the deployment. The redirect URI points to `/api/strava/callback` on the dashboard origin. The dashboard loads approximately six months of activities for the connected athlete and refreshes while open. The charts compare distance, quality-session pace or easy-session pace at 135–145 bpm. Pace comparisons use runs matched to the relevant session types in the weekly plan.
 
 ## Planned splits
 
-Open **Edit plan** for a week and expand a day's **planned splits**. Add blocks in running order. For example, use a 2 km warm-up, a work block of 5 repeats of 1,000 m at 4:05–4:15/km with 90 seconds between repeats, and a 2 km cool-down. Set a block by metres or seconds. A recovery after the last repeat is optional. In the Strava activity view the run date selects the default session, with a selector for a different session from that week.
+Select a session in the weekly planner and expand its **planned splits**. Add blocks in running order. For example, use a 2 km warm-up, a work block of 5 repeats of 1,000 m at 4:05–4:15/km with 90 seconds between repeats, and a 2 km cool-down. Set a block by metres or seconds. A recovery after the last repeat is optional. In the Strava activity view the run date selects the default session, with a selector for a different session from that week.
 
 ## Strava AI assessments
 
@@ -24,7 +24,7 @@ Enable this integration only for an athlete and processing covered by written au
 
 Set both values for Production in the hosting dashboard, then redeploy. An assessment runs when the authorised athlete views a run. It uses the planned workout, recorded laps and available metrics such as moving and elapsed pace, heart rate, power, cadence, grade, elevation, temperature, and Strava zones. Availability depends on the activity and its device. When aligned time and distance streams are available, projected plan segments are treated as approximate comparisons rather than recorded lap boundaries.
 
-The request contains workout metrics and structured targets. It excludes GPS, absolute dates, names, notes, account and activity IDs. The model response uses `store: false` and is held in the current dashboard tab. OpenAI's [API data controls](https://developers.openai.com/api/docs/guides/your-data) describe its separate retention settings. The dashboard continues to show the run if the assessment stalls or fails.
+The request contains workout metrics, structured targets and any notes saved for that run in the journal. Run notes are saved in the current browser. Use **Save and assess** to generate a new assessment with the updated notes. The request omits Strava descriptions, GPS, absolute dates, names, account and activity IDs. The model response uses `store: false` and is held in the current dashboard tab. OpenAI's [API data controls](https://developers.openai.com/api/docs/guides/your-data) describe its separate retention settings. The dashboard continues to show the run if the assessment stalls or fails.
 
 ## Verify a release
 

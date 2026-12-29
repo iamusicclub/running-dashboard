@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import RunNotes from "./components/RunNotes";
+import WeeklyVolume from "./components/WeeklyVolume";
 import JournalChart from "./components/JournalChart";
 import StravaRunAssessment from "./components/StravaRunAssessment";
+import { summariseStravaRun } from "../lib/strava-run-summary";
 import WorkoutSplitEditor, {
   blockDraft,
   parseBlock,
@@ -13,10 +16,12 @@ import {
   checkedPlan,
   describeTarget,
   type WorkoutBlock,
+  type AssessmentPlan,
 } from "../lib/workout-plan";
 import {
   assessTrend,
   duration,
+  editableDistance,
   formatNumber,
   fullDate,
   labelType,
@@ -24,7 +29,6 @@ import {
   paceText,
   perKm,
   progress,
-  sessionDistance,
   sessionTypes,
   shortDate,
   shiftDay,
@@ -51,6 +55,7 @@ import type {
 } from "../lib/strava-activity";
 
 const editsKey = "run-journal-plan-edits-v1";
+const notesKey = "run-journal-run-notes-v1";
 const syncInterval = 30 * 60 * 1000;
 const metricOptions = {
   pace: "Pace",
@@ -74,7 +79,10 @@ type StravaDetail = {
   assessmentStatus: StravaAssessmentStatus;
   athleteId: number | null;
 };
-type PlanDraft = Omit<PlanEdit, "blocks"> & { blocks: BlockDraft[] };
+type PlanDraft = Omit<PlanEdit, "blocks" | "description"> & {
+  description: string;
+  blocks: BlockDraft[];
+};
 
 function plannedBlocksLabel(blocks: WorkoutBlock[]) {
   return blocks
@@ -191,13 +199,6 @@ function statusMessage(error: unknown) {
   return error instanceof Error ? error.message : "The request failed.";
 }
 
-function editableDistance(session: MatchablePlannedSession) {
-  const { minimumKm: minimum, maximumKm: maximum } = session.distance;
-  if (minimum !== null && maximum !== null && minimum !== maximum)
-    return `${minimum}–${maximum}`;
-  return String(minimum ?? maximum ?? "");
-}
-
 function planPace(session: MatchablePlannedSession) {
   const band = paceBand(session.targetPaceText);
   if (!band) return session.targetPaceText ?? "—";
@@ -224,6 +225,15 @@ function matchingRun(run: StravaRun): MatchableRun {
     averageHeartrate: run.averageHeartRate,
     workoutType: run.workoutType,
   };
+}
+
+function plannedDuration(session: MatchablePlannedSession) {
+  if (!["easy", "recovery", "steady", "long-run"].includes(session.sessionType)) return null;
+  const durationMatch = session.rawText.match(/^\s*(\d{1,3})(?:\s*(?:[-–—/]|to)\s*(\d{1,3}))?\s*(?:minutes?|mins?)\b/i);
+  if (!durationMatch) return null;
+  const first = Number(durationMatch[1]) * 60;
+  const last = Number(durationMatch[2] ?? durationMatch[1]) * 60;
+  return first > 0 && last >= first && last <= 28800 ? [first, last] as const : null;
 }
 
 function assessmentStatusText(detail: StravaDetail | undefined, error: string) {
@@ -275,8 +285,9 @@ export default function HomePage() {
   const [trend, setTrend] = useState<Trend>("distance");
   const [range, setRange] = useState(6);
   const editor = useRef<HTMLDialogElement>(null);
-  const [editRows, setEditRows] = useState<MatchablePlannedSession[]>([]);
-  const [draft, setDraft] = useState<Record<string, PlanDraft>>({});
+  const [editingSession, setEditingSession] = useState<MatchablePlannedSession | null>(null);
+  const [draft, setDraft] = useState<PlanDraft | null>(null);
+  const [runNotes, setRunNotes] = useState<Record<string, string>>({});
   const [editError, setEditError] = useState("");
   const syncRequest = useRef<AbortController | null>(null);
   const detailRequest = useRef<AbortController | null>(null);
@@ -286,6 +297,7 @@ export default function HomePage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setEdits(stored<Record<string, PlanEdit>>(editsKey, {}));
+    setRunNotes(stored<Record<string, string>>(notesKey, {}));
     if (params.get("strava") === "failed") {
       setStravaError(
         "The Strava connection did not complete. You can try again.",
@@ -501,9 +513,6 @@ export default function HomePage() {
     return types;
   }, [matchesByWeek]);
 
-  const planKm = sessions
-    .filter((session) => !session.isRestDay)
-    .reduce((total, session) => total + (sessionDistance(session) ?? 0), 0);
   const viewedRun =
     stravaRuns.find((run) => String(run.id) === stravaId) ?? stravaRuns[0];
   const detail =
@@ -532,94 +541,96 @@ export default function HomePage() {
     (session) => session.id === selectedPlanId,
   );
   const chosenBlocks = chosenPlan ? (edits[chosenPlan.id]?.blocks ?? []) : [];
-  const assessmentBody = JSON.stringify({
-    plan: chosenPlan
-      ? {
-          type: localType(chosenPlan.sessionType),
-          pace: paceBand(chosenPlan.targetPaceText),
-          blocks: chosenBlocks,
-        }
-      : null,
-  });
+  const assessmentPlan: AssessmentPlan | null = chosenPlan ? {
+    type: localType(chosenPlan.sessionType),
+    pace: paceBand(chosenPlan.targetPaceText),
+    blocks: chosenBlocks,
+    durationSeconds: chosenBlocks.length ? null : plannedDuration(chosenPlan),
+    distanceKm: [chosenPlan.distance.minimumKm, chosenPlan.distance.maximumKm],
+  } : null;
+  const runNote = viewedRun ? runNotes[viewedRun.id] ?? "" : "";
+  const assessmentBody = JSON.stringify({ plan: assessmentPlan, notes: runNote });
   const assessmentCacheKey = viewedRun
     ? `${viewedRun.id}:${assessmentBody}`
     : "";
-  function openEdit() {
+  useEffect(() => {
+    const dialog = editor.current;
+    if (editingSession && dialog && !dialog.open) dialog.showModal();
+  }, [editingSession]);
+
+  function openEdit(session: MatchablePlannedSession) {
+    const original = week?.sessions.find((item) => item.id === session.id);
+    if (!original) return;
     setEditError("");
-    setEditRows(sessions);
-    setDraft(
-      Object.fromEntries(
-        sessions.map((session) => [
-          session.id,
-          {
-            type: localType(session.sessionType),
-            distance: editableDistance(session),
-            blocks: (edits[session.id]?.blocks ?? []).map(blockDraft),
-            pace:
-              paceBand(session.targetPaceText)
-                ?.map(paceText)
-                .filter(
-                  (value, i, values) => i === 0 || values[i - 1] !== value,
-                )
-                .join("–") ?? "",
-          },
-        ]),
-      ),
-    );
-    editor.current?.showModal();
+    setEditingSession(original);
+    const pace = paceBand(session.targetPaceText);
+    setDraft({
+      description: session.rawText,
+      type: localType(session.sessionType),
+      distance: editableDistance(session),
+      blocks: (edits[session.id]?.blocks ?? []).map(blockDraft),
+      pace: pace ? [...new Set(pace.map(paceText))].join("–") : "",
+    });
+  }
+
+  function changeDraft<K extends keyof PlanDraft>(key: K, value: PlanDraft[K]) {
+    setDraft((previous) => previous ? { ...previous, [key]: value } : previous);
   }
 
   function savePlan(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!editingSession || !draft) return;
+    const description = draft.description;
+    const distance = draft.distance.trim();
+    const pace = draft.pace.trim();
+    if (!description.trim()) {
+      setEditError("Enter a session description.");
+      return;
+    }
+    if (
+      distance &&
+      !/^\d{1,3}(?:\.\d{1,2})?(?:\s*[-–]\s*\d{1,3}(?:\.\d{1,2})?)?$/.test(distance)
+    ) {
+      setEditError("Use a distance like 8 or 8–10 km.");
+      return;
+    }
+    const newBand = paceBand(pace);
+    if (
+      pace &&
+      (!/^\d{1,2}:[0-5]\d(?:\s*[-–]\s*\d{1,2}:[0-5]\d)?$/.test(pace) || !newBand)
+    ) {
+      setEditError("Use a pace like 4:30 or 4:30–4:45 per km.");
+      return;
+    }
+    let blocks: WorkoutBlock[];
+    try {
+      blocks = checkedPlan({
+        type: draft.type,
+        pace: newBand,
+        blocks: draft.blocks.map(parseBlock),
+      })!.blocks;
+    } catch (error) {
+      setEditError(statusMessage(error));
+      return;
+    }
     const updated = { ...edits };
-    for (const session of editRows) {
-      const value = draft[session.id];
-      const original = week?.sessions.find((item) => item.id === session.id);
-      if (!original) continue;
-      const distance = value.distance.trim();
-      const pace = value.pace.trim();
-      if (
-        distance &&
-        !/^\d{1,3}(?:\.\d{1,2})?(?:\s*[-–]\s*\d{1,3}(?:\.\d{1,2})?)?$/.test(
-          distance,
-        )
-      ) {
-        setEditError(`${session.dayName}: use a distance like 8 or 8–10.`);
-        return;
-      }
-      if (
-        pace &&
-        (!/^\d{1,2}:[0-5]\d(?:\s*[-–]\s*\d{1,2}:[0-5]\d)?$/.test(pace) ||
-          !paceBand(pace))
-      ) {
-        setEditError(
-          `${session.dayName}: use a pace like 4:30 or 4:30–4:45 per km.`,
-        );
-        return;
-      }
-      const oldBand = paceBand(original.targetPaceText);
-      const newBand = paceBand(pace);
-      let blocks: WorkoutBlock[];
-      try {
-        blocks = checkedPlan({
-          type: value.type,
-          pace: newBand,
-          blocks: value.blocks.map(parseBlock),
-        })!.blocks;
-      } catch (error) {
-        setEditError(`${session.dayName}: ${statusMessage(error)}`);
-        return;
-      }
-      if (
-        blocks.length === 0 &&
-        value.type === original.sessionType &&
-        distance === editableDistance(original) &&
-        JSON.stringify(oldBand) === JSON.stringify(newBand)
-      ) {
-        delete updated[session.id];
-      } else {
-        updated[session.id] = { type: value.type, distance, pace, blocks };
-      }
+    const descriptionChanged = description !== editingSession.rawText;
+    if (
+      !descriptionChanged &&
+      blocks.length === 0 &&
+      draft.type === localType(editingSession.sessionType) &&
+      distance === editableDistance(editingSession) &&
+      JSON.stringify(paceBand(editingSession.targetPaceText)) === JSON.stringify(newBand)
+    ) {
+      delete updated[editingSession.id];
+    } else {
+      updated[editingSession.id] = {
+        type: draft.type,
+        distance,
+        pace,
+        blocks,
+        ...(descriptionChanged ? { description } : {}),
+      };
     }
     try {
       localStorage.setItem(editsKey, JSON.stringify(updated));
@@ -628,6 +639,14 @@ export default function HomePage() {
     } catch {
       setEditError("The browser could not save the plan edits.");
     }
+  }
+
+  function saveRunNote(activityId: number, note: string) {
+    const updated = { ...stored<Record<string, string>>(notesKey, {}) };
+    if (note) updated[activityId] = note;
+    else delete updated[activityId];
+    localStorage.setItem(notesKey, JSON.stringify(updated));
+    setRunNotes(updated);
   }
 
   const series = useMemo(
@@ -691,11 +710,6 @@ export default function HomePage() {
                   ))}
                 </select>
               )}
-              {sessions.length > 0 && (
-                <button className="action" type="button" onClick={openEdit}>
-                  Edit plan
-                </button>
-              )}
             </div>
           </div>
           <div className="section-rule">
@@ -711,32 +725,6 @@ export default function HomePage() {
               </p>
             ) : (
               <>
-                <div className="plan-summary">
-                  <p>
-                    <strong>{formatNumber(planKm)} km planned</strong>
-                    {weekHasHistory ? (
-                      <>
-                        {" "}
-                        ·{" "}
-                        {
-                          matched.filter(
-                            (match) => match.status === "completed",
-                          ).length
-                        }
-                        {" of "}
-                        {
-                          sessions.filter((session) => !session.isRestDay)
-                            .length
-                        }
-                        {" sessions matched as complete on Strava"}
-                      </>
-                    ) : !connected ? (
-                      " · Connect Strava to match completed runs"
-                    ) : (
-                      ""
-                    )}
-                  </p>
-                </div>
                 <table className="plan-table">
                   <thead>
                     <tr>
@@ -765,13 +753,18 @@ export default function HomePage() {
                       return (
                         <tr key={session.id}>
                           <td>{session.dayName.slice(0, 3)}</td>
-                          <th scope="row" title={session.rawText}>
-                            {session.title}
-                            {blocks.length > 0 && (
-                              <div className="run-meta">
-                                {plannedBlocksLabel(blocks)}
-                              </div>
-                            )}
+                          <th scope="row">
+                            <button
+                              type="button"
+                              className="plan-session"
+                              aria-haspopup="dialog"
+                              onClick={() => openEdit(session)}
+                            >
+                              <span className="session-description">{session.rawText}</span>
+                              {blocks.length > 0 && (
+                                <span className="run-meta">{plannedBlocksLabel(blocks)}</span>
+                              )}
+                            </button>
                           </th>
                           <td>{session.distance.display || "—"}</td>
                           <td>{planPace(session)}</td>
@@ -787,6 +780,22 @@ export default function HomePage() {
                     })}
                   </tbody>
                 </table>
+                <WeeklyVolume
+                  key={week.id}
+                  weekStart={week.weekStartingDate}
+                  today={today}
+                  sessions={sessions}
+                  runs={stravaRuns}
+                  completedSessions={matched
+                    .filter((match) => match.status === "completed")
+                    .map((match) => match.sessionId)}
+                  hasHistory={weekHasHistory}
+                  historyMessage={connected
+                    ? historyLoaded
+                      ? "Strava history does not cover this full week."
+                      : "Waiting for Strava history."
+                    : "Connect Strava to see your actual mileage."}
+                />
               </>
             )}
           </div>
@@ -905,7 +914,8 @@ export default function HomePage() {
                       <StravaRunAssessment
                         key={assessmentCacheKey}
                         activityId={viewedRun.id}
-                        planBody={assessmentBody}
+                        requestBody={assessmentBody}
+                        summary={summariseStravaRun(detail.run, detail.splits, assessmentPlan)}
                         assessment={stravaAssessments[assessmentCacheKey]}
                         onResult={saveAssessment}
                       />
@@ -943,6 +953,12 @@ export default function HomePage() {
                         </p>
                       </aside>
                     )}
+                    <RunNotes
+                      key={viewedRun.id}
+                      value={runNote}
+                      canAssess={detail?.canAssess ?? false}
+                      onSave={(note) => saveRunNote(viewedRun.id, note)}
+                    />
                   </div>
                 ) : (
                   <p className="empty-chart">
@@ -1037,90 +1053,76 @@ export default function HomePage() {
         </footer>
       </main>
 
-      <dialog ref={editor} aria-labelledby="editor-title">
-        <form onSubmit={savePlan}>
-          <h2 id="editor-title">Edit weekly plan</h2>
-          <p className="dialog-copy">
-            Adjust the plan in Run Journal. The source sheet stays read-only.
-          </p>
-          {editRows.map((session) => {
-            const value = draft[session.id];
-            if (!value) return null;
-            function change(
-              key: keyof PlanDraft,
-              text: PlanDraft[keyof PlanDraft],
-            ) {
-              setDraft((previous) => ({
-                ...previous,
-                [session.id]: { ...previous[session.id], [key]: text },
-              }));
-            }
-            return (
-              <div className="edit-session" key={session.id}>
-                <div className="edit-row">
-                  <strong>{session.dayName.slice(0, 3)}</strong>
-                  <label>
-                    Session type
-                    <select
-                      value={value.type}
-                      onChange={(event) => change("type", event.target.value)}
-                      aria-label={`${session.dayName} session type`}
-                    >
-                      {Object.entries(sessionTypes).map(([key, text]) => (
-                        <option value={key} key={key}>
-                          {text}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Distance km
-                    <input
-                      inputMode="text"
-                      maxLength={15}
-                      value={value.distance}
-                      aria-label={`${session.dayName} distance`}
-                      onChange={(event) =>
-                        change("distance", event.target.value)
-                      }
-                    />
-                  </label>
-                  <label>
-                    Pace /km
-                    <input
-                      maxLength={15}
-                      value={value.pace}
-                      aria-label={`${session.dayName} pace`}
-                      onChange={(event) => change("pace", event.target.value)}
-                    />
-                  </label>
-                </div>
-                <WorkoutSplitEditor
-                  day={session.dayName}
-                  blocks={value.blocks}
-                  onChange={(blocks) => change("blocks", blocks)}
-                />
-              </div>
-            );
-          })}
-          {editError && (
-            <p role="alert" className="notice">
-              {editError}
+      <dialog
+        ref={editor}
+        aria-labelledby="editor-title"
+        onClose={() => {
+          setEditingSession(null);
+          setDraft(null);
+        }}
+      >
+        {editingSession && draft && (
+          <form onSubmit={savePlan}>
+            <h2 id="editor-title">Edit {editingSession.dayName} session</h2>
+            <p className="dialog-copy">
+              {fullDate(editingSession.plannedDate)} · Edits are saved in this browser.
             </p>
-          )}
-          <div className="dialog-actions">
-            <button
-              className="action secondary"
-              type="button"
-              onClick={() => editor.current?.close()}
-            >
-              Cancel
-            </button>
-            <button className="action primary" type="submit">
-              Save plan
-            </button>
-          </div>
-        </form>
+            <label className="text-field">
+              Session description
+              <textarea
+                rows={4}
+                value={draft.description}
+                onChange={(event) => changeDraft("description", event.target.value)}
+                required
+              />
+            </label>
+            <div className="edit-row">
+              <label>
+                Session type
+                <select
+                  value={draft.type}
+                  onChange={(event) => changeDraft("type", event.target.value as SessionType)}
+                >
+                  {Object.entries(sessionTypes).map(([key, text]) => (
+                    <option value={key} key={key}>{text}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Distance km
+                <input
+                  maxLength={15}
+                  value={draft.distance}
+                  onChange={(event) => changeDraft("distance", event.target.value)}
+                />
+              </label>
+              <label>
+                Pace /km
+                <input
+                  maxLength={15}
+                  value={draft.pace}
+                  onChange={(event) => changeDraft("pace", event.target.value)}
+                />
+              </label>
+            </div>
+            <WorkoutSplitEditor
+              day={editingSession.dayName}
+              blocks={draft.blocks}
+              onChange={(blocks) => changeDraft("blocks", blocks)}
+            />
+            {editError && <p role="alert" className="notice">{editError}</p>}
+            <div className="dialog-actions">
+              <button
+                className="action secondary"
+                type="button"
+                onClick={() => editor.current?.close()}
+              >
+                Cancel
+              </button>
+              <button className="action primary" type="submit">Save session</button>
+            </div>
+          </form>
+        )}
       </dialog>
     </>
   );

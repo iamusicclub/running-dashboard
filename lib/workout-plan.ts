@@ -26,6 +26,8 @@ export type AssessmentPlan = {
   type: string;
   pace: PaceBand | null;
   blocks: WorkoutBlock[];
+  durationSeconds?: readonly [number, number] | null;
+  distanceKm?: readonly [number | null, number | null];
 };
 
 type PlannedSplit = SegmentTarget & {
@@ -152,7 +154,25 @@ export function checkedPlan(value: unknown): AssessmentPlan | null {
     throw new Error(
       "Use no more than 100 planned splits including recoveries.",
     );
-  return { type: plan.type, pace: checkedPace(plan.pace), blocks };
+  const duration = plan.durationSeconds;
+  if (duration != null && (
+    !Array.isArray(duration) || duration.length !== 2 ||
+    !duration.every((value) => Number.isInteger(value) && value > 0 && value <= 28800) ||
+    duration[0] > duration[1]
+  )) throw new Error("Use a valid run duration.");
+  const distance = plan.distanceKm;
+  if (distance != null && (
+    !Array.isArray(distance) || distance.length !== 2 ||
+    !distance.every((value) => value === null || (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1000)) ||
+    (distance[0] !== null && distance[1] !== null && distance[0] > distance[1])
+  )) throw new Error("Use a valid planned distance.");
+  return {
+    type: plan.type,
+    pace: checkedPace(plan.pace),
+    blocks,
+    ...(distance != null ? { distanceKm: [distance[0], distance[1]] as const } : {}),
+    ...(duration != null ? { durationSeconds: [duration[0], duration[1]] as const } : {}),
+  };
 }
 
 export function describeTarget(target: SegmentTarget) {

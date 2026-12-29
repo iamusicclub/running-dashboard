@@ -519,16 +519,16 @@ function buildSession(
   dayIndex: number,
   rawValue: string
 ): PlannedSession | null {
-  const rawText = normaliseText(rawValue);
+  const normalised = normaliseText(rawValue);
 
-  if (!isUsableSessionCell(rawText)) {
+  if (!isUsableSessionCell(normalised)) {
     return null;
   }
 
   const monday = addDays(weekEndingDate, -6);
   const plannedDate = addDays(monday, dayIndex);
-  const sessionType = inferSessionType(rawText);
-  const distance = extractDistanceRange(rawText);
+  const sessionType = inferSessionType(normalised);
+  const distance = extractDistanceRange(normalised);
 
   return {
     id: `${formatDateKey(plannedDate)}-${dayIndex}`,
@@ -537,8 +537,8 @@ function buildSession(
     plannedDate: formatDateKey(plannedDate),
     dayName: DAY_NAMES[dayIndex],
     dayIndex,
-    rawText,
-    title: inferTitle(rawText, sessionType),
+    rawText: rawValue.replace(/\r\n?/g, "\n"),
+    title: inferTitle(normalised, sessionType),
     sessionType,
     isRestDay: sessionType === "rest",
     isKeySession:
@@ -549,7 +549,7 @@ function buildSession(
       sessionType === "long-run" ||
       sessionType === "race",
     distance,
-    targetPaceText: extractTargetPace(rawText),
+    targetPaceText: extractTargetPace(normalised),
   };
 }
 

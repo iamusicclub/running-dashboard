@@ -5,24 +5,26 @@ import type { Assessment } from "../../lib/journal";
 
 export default function StravaRunAssessment({
   activityId,
-  planBody,
+  requestBody,
   assessment,
+  summary,
   onResult,
 }: {
   activityId: number;
-  planBody: string;
+  requestBody: string;
   assessment?: Assessment;
+  summary: Assessment;
   onResult: (key: string, result: Assessment) => void;
 }) {
   const [retry, setRetry] = useState(0);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message: string; retryable: boolean }>();
 
   useEffect(() => {
     if (assessment) return;
     const controller = new AbortController();
 
     async function load() {
-      setError("");
+      setError(undefined);
       try {
         const response = await fetch(
           `/api/strava/sync?activity=${activityId}&assessment=1`,
@@ -30,61 +32,56 @@ export default function StravaRunAssessment({
             method: "POST",
             cache: "no-store",
             headers: { "Content-Type": "application/json" },
-            body: planBody,
+            body: requestBody,
             signal: controller.signal,
           },
         );
         const data = (await response.json()) as {
           assessment?: Assessment;
           error?: string;
+          retryable?: boolean;
         };
-        if (!response.ok || !data.assessment) {
-          throw new Error(
-            data.error || "The AI assessment is temporarily unavailable.",
-          );
+        if (controller.signal.aborted) return;
+        if (response.ok && data.assessment) {
+          onResult(`${activityId}:${requestBody}`, data.assessment);
+        } else {
+          setError({
+            message: data.error || "The AI assessment is temporarily unavailable.",
+            retryable: data.retryable ?? response.status >= 429,
+          });
         }
-        if (!controller.signal.aborted)
-          onResult(`${activityId}:${planBody}`, data.assessment);
-      } catch (problem) {
+      } catch {
         if (!controller.signal.aborted) {
-          setError(
-            problem instanceof Error
-              ? problem.message
-              : "The AI assessment is temporarily unavailable.",
-          );
+          setError({
+            message: "The AI assessment is temporarily unavailable.",
+            retryable: true,
+          });
         }
       }
     }
 
     void load();
     return () => controller.abort();
-  }, [activityId, planBody, assessment, onResult, retry]);
+  }, [activityId, requestBody, assessment, onResult, retry]);
 
+  const content = assessment ?? summary;
+  const label = assessment ? "AI run assessment" : "Run summary";
   return (
-    <aside className="narrative" aria-label="AI run assessment">
-      <p className="label">AI run assessment</p>
-      {assessment ? (
+    <aside className="narrative" aria-label={label}>
+      <p className="label">{label}</p>
+      <h3>{content.title}</h3>
+      <p>{content.evidence}</p>
+      <p>{content.meaning}</p>
+      <p className="takeaway"><strong>What to check next</strong> {content.next}</p>
+      {!assessment && (
         <>
-          <h3>{assessment.title}</h3>
-          <p>{assessment.evidence}</p>
-          <p>{assessment.meaning}</p>
-          <p className="takeaway">
-            <strong>What to check next</strong> {assessment.next}
-          </p>
+          <p role="status">{error?.message ?? "Generating AI assessment…"}</p>
+          {error?.retryable && (
+            <button type="button" className="action" onClick={() => setRetry((value) => value + 1)}>
+              Retry AI assessment
+            </button>
+          )}
         </>
-      ) : error ? (
-        <>
-          <p role="status">{error}</p>
-          <button
-            type="button"
-            className="action"
-            onClick={() => setRetry((value) => value + 1)}
-          >
-            Retry assessment
-          </button>
-        </>
-      ) : (
-        <p role="status">Assessing this run…</p>
       )}
       <p>
         <a
