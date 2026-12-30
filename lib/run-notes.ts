@@ -7,3 +7,8 @@ export function checkedRunNote(value: unknown) {
   }
   return value.trim();
 }
+
+export type SavedRunNote = {
+  note: string;
+  revision: string | null;
+};

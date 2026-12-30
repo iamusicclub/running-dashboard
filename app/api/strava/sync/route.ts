@@ -12,6 +12,7 @@ import { checkedPlan, type AssessmentPlan } from "../../../../lib/workout-plan";
 import {
   acceptsLocalRequest,
   forgetSession,
+  getStrava,
   privateJson,
   readSession,
   saveSession,
@@ -58,16 +59,6 @@ const asRun = (activity: Activity): StravaRun => ({
   ascentMetres: activity.total_elevation_gain ?? null,
   workoutType: activity.workout_type ?? null,
 });
-
-async function getStrava<T>(path: string, accessToken: string): Promise<T> {
-  const response = await fetch(`https://www.strava.com/api/v3/${path}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-    cache: "no-store",
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) throw new StravaRequestError(response.status);
-  return response.json() as Promise<T>;
-}
 
 async function getOptionalStrava<T>(
   path: string,

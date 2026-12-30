@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import RunNotes from "./components/RunNotes";
+import useRunNote from "./components/useRunNote";
 import WeeklyVolume from "./components/WeeklyVolume";
 import JournalChart from "./components/JournalChart";
 import StravaRunAssessment from "./components/StravaRunAssessment";
@@ -55,7 +56,6 @@ import type {
 } from "../lib/strava-activity";
 
 const editsKey = "run-journal-plan-edits-v1";
-const notesKey = "run-journal-run-notes-v1";
 const syncInterval = 30 * 60 * 1000;
 const metricOptions = {
   pace: "Pace",
@@ -287,7 +287,6 @@ export default function HomePage() {
   const editor = useRef<HTMLDialogElement>(null);
   const [editingSession, setEditingSession] = useState<MatchablePlannedSession | null>(null);
   const [draft, setDraft] = useState<PlanDraft | null>(null);
-  const [runNotes, setRunNotes] = useState<Record<string, string>>({});
   const [editError, setEditError] = useState("");
   const syncRequest = useRef<AbortController | null>(null);
   const detailRequest = useRef<AbortController | null>(null);
@@ -297,7 +296,6 @@ export default function HomePage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setEdits(stored<Record<string, PlanEdit>>(editsKey, {}));
-    setRunNotes(stored<Record<string, string>>(notesKey, {}));
     if (params.get("strava") === "failed") {
       setStravaError(
         "The Strava connection did not complete. You can try again.",
@@ -548,8 +546,8 @@ export default function HomePage() {
     durationSeconds: chosenBlocks.length ? null : plannedDuration(chosenPlan),
     distanceKm: [chosenPlan.distance.minimumKm, chosenPlan.distance.maximumKm],
   } : null;
-  const runNote = viewedRun ? runNotes[viewedRun.id] ?? "" : "";
-  const assessmentBody = JSON.stringify({ plan: assessmentPlan, notes: runNote });
+  const runNote = useRunNote(viewedRun?.id, detail?.athleteId ?? null);
+  const assessmentBody = JSON.stringify({ plan: assessmentPlan, notes: runNote.record.note });
   const assessmentCacheKey = viewedRun
     ? `${viewedRun.id}:${assessmentBody}`
     : "";
@@ -639,14 +637,6 @@ export default function HomePage() {
     } catch {
       setEditError("The browser could not save the plan edits.");
     }
-  }
-
-  function saveRunNote(activityId: number, note: string) {
-    const updated = { ...stored<Record<string, string>>(notesKey, {}) };
-    if (note) updated[activityId] = note;
-    else delete updated[activityId];
-    localStorage.setItem(notesKey, JSON.stringify(updated));
-    setRunNotes(updated);
   }
 
   const series = useMemo(
@@ -908,7 +898,7 @@ export default function HomePage() {
                         </p>
                       )}
                     </div>
-                    {detail?.canAssess && planLoaded ? (
+                    {detail?.canAssess && planLoaded && runNote.mode !== "loading" ? (
                       <StravaRunAssessment
                         key={assessmentCacheKey}
                         activityId={viewedRun.id}
@@ -924,7 +914,9 @@ export default function HomePage() {
                       >
                         <p className="label">AI run assessment</p>
                         <p role="status">
-                          {assessmentStatusText(detail, stravaError)}
+                          {detail?.canAssess && planLoaded && runNote.mode === "loading"
+                            ? "Loading run notes for your assessment…"
+                            : assessmentStatusText(detail, stravaError)}
                         </p>
                         <p>
                           {viewedRun.averageHeartRate === null
@@ -951,12 +943,18 @@ export default function HomePage() {
                         </p>
                       </aside>
                     )}
-                    <RunNotes
-                      key={viewedRun.id}
-                      value={runNote}
-                      canAssess={detail?.canAssess ?? false}
-                      onSave={(note) => saveRunNote(viewedRun.id, note)}
-                    />
+                    {detail?.athleteId != null && (
+                      <RunNotes
+                        key={`${detail.athleteId}:${viewedRun.id}`}
+                        value={runNote.record.note}
+                        mode={runNote.mode}
+                        canAssess={detail.canAssess}
+                        browserCopy={runNote.browserCopy}
+                        syncError={runNote.message}
+                        onSave={runNote.save}
+                        onRetry={runNote.retry}
+                      />
+                    )}
                   </div>
                 ) : (
                   <p className="empty-chart">
