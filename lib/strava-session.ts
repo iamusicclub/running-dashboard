@@ -9,6 +9,7 @@ type Token = {
   access_token: string;
   refresh_token: string;
   expires_at: number;
+  athleteId?: number;
 };
 
 const cookieOptions = {
@@ -51,6 +52,7 @@ export async function readSession(request: NextRequest): Promise<Token | null> {
       access_token: payload.access_token,
       refresh_token: payload.refresh_token,
       expires_at: payload.expires_at,
+      athleteId: isAthleteId(payload.athleteId) ? payload.athleteId : undefined,
     };
   } catch {
     return null;
@@ -91,6 +93,20 @@ export class StravaRequestError extends Error {
   }
 }
 
+export function isAthleteId(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+export async function getStrava<T>(path: string, accessToken: string): Promise<T> {
+  const response = await fetch(`https://www.strava.com/api/v3/${path}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw new StravaRequestError(response.status);
+  return response.json() as Promise<T>;
+}
+
 export async function exchangeToken(
   parameters: Record<string, string>,
 ): Promise<Token> {
@@ -108,7 +124,7 @@ export async function exchangeToken(
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new StravaRequestError(response.status);
-  const token = (await response.json()) as Token;
+  const token = (await response.json()) as Token & { athlete?: { id?: number } };
   if (
     !token.access_token ||
     !token.refresh_token ||
@@ -120,6 +136,7 @@ export async function exchangeToken(
     access_token: token.access_token,
     refresh_token: token.refresh_token,
     expires_at: token.expires_at,
+    athleteId: isAthleteId(token.athlete?.id) ? token.athlete.id : undefined,
   };
 }
 
@@ -131,7 +148,10 @@ export async function usableToken(token: Token): Promise<Token> {
   const request = exchangeToken({
     grant_type: "refresh_token",
     refresh_token: token.refresh_token,
-  });
+  }).then((refreshed) => ({
+    ...refreshed,
+    athleteId: refreshed.athleteId ?? token.athleteId,
+  }));
   refreshes.set(token.refresh_token, request);
   try {
     return await request;
